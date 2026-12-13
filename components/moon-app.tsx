@@ -132,7 +132,7 @@ export function MoonApp() {
         const status = await navigator.permissions?.query({
           name: "geolocation",
         });
-        if (status?.state === "granted") {
+        if (status?.state === "granted" && choiceRef.current === 0) {
           await requestLocation();
         }
       } catch {
