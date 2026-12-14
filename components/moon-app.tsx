@@ -103,13 +103,24 @@ export function MoonApp() {
     return () => clearTimeout(timer);
   }, []);
 
-  const requestLocation = useCallback(async () => {
+  const [locationError, setLocationError] = useState(false);
+  const choiceRef = useRef(0);
+
+  const requestLocation = useCallback(async (explicit = false) => {
+    choiceRef.current += 1;
+    const choice = choiceRef.current;
+    if (explicit) {
+      setLocationError(false);
+    }
     try {
       const { lat, lon } = await locate();
-      setOrigin({ place: { name: "Your location", lat, lon }, exact: true });
+      if (choice === choiceRef.current) {
+        setOrigin({ place: { name: "Your location", lat, lon }, exact: true });
+      }
     } catch {
-      // Denied or unavailable. The city picker is already the way out, so
-      // there is nothing to announce.
+      if (explicit && choice === choiceRef.current) {
+        setLocationError(true);
+      }
     }
   }, []);
 
@@ -121,7 +132,7 @@ export function MoonApp() {
         const status = await navigator.permissions?.query({
           name: "geolocation",
         });
-        if (status?.state === "granted") {
+        if (status?.state === "granted" && choiceRef.current === 0) {
           await requestLocation();
         }
       } catch {
@@ -386,11 +397,13 @@ export function MoonApp() {
           <Select
             onValueChange={(value: string) => {
               if (value === "__locate") {
-                requestLocation();
+                requestLocation(true);
                 return;
               }
               const found = PLACES.find((p: Place) => p.name === value);
               if (found) {
+                choiceRef.current += 1;
+                setLocationError(false);
                 setOrigin({ place: found, exact: true });
               }
             }}
@@ -420,6 +433,11 @@ export function MoonApp() {
           </Select>
           <span className="px-[0.15em] opacity-40">·</span>
           <span className="tabular-nums">{whereToLook}</span>
+          {locationError && (
+            <span className="basis-full text-center" role="status">
+              Couldn&apos;t get your location. Pick a city instead.
+            </span>
+          )}
         </div>
       </div>
     </div>
