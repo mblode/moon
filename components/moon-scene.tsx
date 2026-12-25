@@ -13,7 +13,7 @@ import {
 } from "three";
 
 import { ErrorBoundary } from "@/components/error-boundary";
-import type { MoonSolution } from "@/lib/astro";
+import { LUNAR_SHARE, type MoonSolution } from "@/lib/astro";
 import { TEXTURES } from "@/lib/textures";
 
 /**
@@ -39,58 +39,53 @@ const TEXTURE_FIX = new Matrix4().makeBasis(
   new Vector3(0, -1, 0)
 );
 
-/** Radiance is albedo/PI * intensity * N.L, so PI puts the sub-solar point at
-    exactly the albedo map's value. */
-const SUN_INTENSITY = Math.PI;
 const LIGHT_DISTANCE = 100;
 
 /**
- * Lunar diffuse BRDF: Lommel-Seeliger in place of Lambert.
+ * How the surface scatters sunlight: the lunar-Lambert law, in place of three's
+ * plain Lambert.
  *
- * Regolith is retroreflective — loose, mutually shadowing grains scatter light
- * back toward its source — so radiance goes as mu0 / (mu0 + mu) rather than as
- * mu0 alone. The difference is the whole appearance of a full moon. With
- * Lambert the sun sits behind the viewer, mu0 becomes the cosine of the angle
- * from disk centre, and the limb falls to black: a shaded ball. Lommel-Seeliger
- * has mu ~ mu0 at full phase, the mu0 cancels, and the disk goes uniformly
- * bright right out to the silhouette, which is what the moon actually does.
- * There is no special case for full moon; it falls out of the ratio.
+ * Regolith is loose, mutually shadowing grains that throw light back toward its
+ * source, so near full moon radiance goes as mu0 / (mu0 + mu) and the disk is
+ * lit evenly from edge to edge. With plain Lambert it would be a shaded ball.
+ * As the sun moves round, the surface behaves more like Lambert and falls away
+ * toward the edge. L sets the blend from the phase angle in degrees, using the
+ * coefficients USGS uses for its lunar mosaics (LUNAR_SHARE).
  *
- * three accumulates `directDiffuse` as mu0 * albedo / PI, so dividing by
- * (mu0 + mu) is the entire correction.
+ * The gate reads the smooth sphere's own normal. Relief comes from a normal map,
+ * so past the terminator some facets still tilt toward the sun even though the
+ * ground around them is in shadow, and near the limb they showed as white specks
+ * on the night side. It fades out 4.6 degrees past the terminator, about as far
+ * as the moon's tallest peaks really do catch the sun.
  *
- * Two corrections follow the ratio.
- *
- * The first is a gate on the smooth sphere's own normal. Relief comes from a
- * normal map, so past the terminator some facets still tilt toward the sun even
- * though the ground around them is in shadow. Near the limb mu is almost zero,
- * the ratio leaps to 1, and those facets showed as white specks on the night
- * side. The edge fades out 4.6 degrees past the terminator, about as far as the
- * moon's tallest peaks really do catch the sun.
- *
- * The second is exposure. The bare ratio puts a full moon at half the map's
- * value, a dull grey. Scaling it up would clip the bright highlands, and the
- * canvas is `flat` with no tone mapping to catch that, so roll off toward white
- * instead.
- *
- * Specular is dropped: regolith has no gloss at all.
+ * Contrast and exposure are photography, not physics. The maps are linear and
+ * honest, which on a dark page reads as flat grey, so albedo gets the kind of
+ * contrast a photograph has. It is applied to the ground and not to the light,
+ * so the terminator stays exactly where the geometry puts it. The canvas is
+ * `flat` with no tone mapping, so the last line rolls highlights off instead of
+ * clipping them.
  *
  * Only direct light is touched, so the ambient earthshine below keeps its own
- * geometry rather than inheriting the sun's phase angle. This assumes the
- * scene's one and only direct light is the sun; a second one would need the
- * correction applied per light instead.
+ * geometry. This assumes the scene's one and only direct light is the sun, and
+ * the scene holds nothing with gloss: regolith has none, so specular is dropped.
  */
+const [L0, L1, L2, L3] = LUNAR_SHARE.map((k) => k.toFixed(8));
 const LUNAR_BRDF = `
 #if NUM_DIR_LIGHTS > 0
 	{
 		vec3 sunDir = directionalLights[ 0 ].direction;
 		float mu0 = max( dot( geometryNormal, sunDir ), 0.0 );
 		float mu = max( dot( geometryNormal, geometryViewDir ), 0.0 );
-		// mu0 <= mu0 + mu, so the result is bounded by 1. The epsilon only keeps
-		// the exact silhouette, where both cosines vanish, out of 0 / 0.
-		vec3 sunlit = reflectedLight.directDiffuse / max( mu0 + mu, 1e-4 );
-		sunlit *= smoothstep( -0.08, 0.02, dot( normalize( vNormal ), sunDir ) );
-		reflectedLight.directDiffuse = 1.0 - exp( -1.5 * sunlit );
+		float phase = degrees( acos( clamp( sunDir.z, -1.0, 1.0 ) ) );
+		float L = clamp( ${L0} + phase * ( ${L1} + phase * ( ${L2} + phase * ${L3} ) ), 0.0, 1.0 );
+		// The epsilon keeps the exact silhouette, where both cosines vanish, out
+		// of 0 / 0.
+		float light = mix( mu0, 2.0 * mu0 / max( mu0 + mu, 1e-4 ), L );
+		light *= smoothstep( -0.08, 0.02, dot( normalize( vNormal ), sunDir ) );
+		vec3 ground = diffuseColor.rgb;
+		ground *= pow( dot( ground, vec3( 0.2126, 0.7152, 0.0722 ) ) / 0.25, 0.8 );
+		vec3 lit = 0.65 * directionalLights[ 0 ].color * ground * light;
+		reflectedLight.directDiffuse = lit / pow( 1.0 + lit * lit * lit * lit, vec3( 0.25 ) );
 		reflectedLight.directSpecular = vec3( 0.0 );
 	}
 #endif
@@ -106,28 +101,34 @@ function applyLunarBrdf(shader: { fragmentShader: string }) {
   );
 }
 
-const FOV = 35;
-/** The disk's share of the shorter side of whatever box it is given. */
-const DISK_FILL = 0.8;
+/** The closest the moon ever gets to anyone, in moon radii, and its share of the
+ *  shorter side of its box when it does. Every other moon is smaller, down to 86%
+    of that, in the proportions you would see in the sky. */
+const CLOSEST = 201;
+const CLOSEST_FILL = 0.8;
 
-/** The fov is vertical, so a box taller than it is wide needs the camera further
-    back to keep the same margin at the sides. */
-function FitCamera() {
+/** A telescope with fixed zoom, standing at the moon's real distance. Any nearer
+    and the edge regions would go missing while the middle bulged. */
+function FitCamera({ distance }: { distance: number }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
 
   useLayoutEffect(() => {
+    // The fov is vertical, so a box taller than it is wide needs a wider one.
     const shortSide = Math.min(1, size.width / size.height);
-    // A sphere of radius 1 seen from z covers a half-angle of asin(1 / z), a
-    // little more than a flat disk would.
-    const edge = DISK_FILL * shortSide * Math.tan((FOV * Math.PI) / 360);
-    // oxlint-disable-next-line react/immutability -- three objects are mutable by design
-    camera.position.z = Math.hypot(1, 1 / edge);
-    // Only the position changes, so the projection matrix still holds; r3f
-    // rewrites it on resize. The frameloop is on demand, so ask for a frame.
+    const edge = Math.tan(Math.asin(1 / CLOSEST)) / (CLOSEST_FILL * shortSide);
+    /* oxlint-disable react/immutability -- three objects are mutable by design */
+    camera.fov = (Math.atan(edge) * 360) / Math.PI;
+    camera.position.set(0, 0, distance);
+    // Hug the sphere, for depth precision.
+    camera.near = distance - 2;
+    camera.far = distance + 2;
+    /* oxlint-enable react/immutability */
+    camera.updateProjectionMatrix();
+    // The frameloop is on demand, so ask for a frame.
     invalidate();
-  }, [camera, size, invalidate]);
+  }, [camera, distance, size, invalidate]);
 
   return null;
 }
@@ -157,7 +158,13 @@ function Lighting({ sol }: { sol: MoonSolution }) {
           of the moon's phase, so this is brightest at new moon and gone at full,
           which is exactly when you can and cannot see it. */}
       <ambientLight intensity={0.025 * (1 - sol.illumFraction)} />
-      <directionalLight intensity={SUN_INTENSITY} ref={light} />
+      {/* The sun, dimming away from full. The cube root is how eyes compress
+          brightness: a true quarter moon would look underexposed beside a full
+          one, where in the sky you simply adapt. */}
+      <directionalLight
+        intensity={Math.cbrt(sol.groundBrightness)}
+        ref={light}
+      />
     </>
   );
 }
@@ -193,7 +200,7 @@ function PlainMoon({ sol }: { sol: MoonSolution }) {
     <mesh ref={mesh}>
       <sphereGeometry args={[1, 64, 64]} />
       <meshStandardMaterial
-        color="#8b8b88"
+        color="#9d9d9a"
         metalness={0}
         onBeforeCompile={applyLunarBrdf}
         roughness={1}
@@ -252,8 +259,6 @@ export default function MoonScene({ sol }: { sol: MoonSolution }) {
   const plain = <PlainMoon sol={sol} />;
   return (
     <Canvas
-      // FitCamera sets the distance.
-      camera={{ fov: FOV }}
       // `flat` disables ACES tone mapping, which crushes the midtones of a
       // single-light matte surface. Nothing here has any HDR range to map.
       // Three device pixels per CSS pixel on an iPhone. Affordable because a
@@ -271,7 +276,7 @@ export default function MoonScene({ sol }: { sol: MoonSolution }) {
         );
       }}
     >
-      <FitCamera />
+      <FitCamera distance={sol.distance} />
       <Lighting sol={sol} />
       {/* A map that fails to download costs the surface detail, not the page. */}
       <ErrorBoundary fallback={plain}>

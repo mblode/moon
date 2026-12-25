@@ -1,14 +1,20 @@
 import {
+  type Apsis,
+  ApsisKind,
   Body,
   Equator,
   GeoVector,
   Horizon,
+  KM_PER_AU,
   MakeTime,
   MoonPhase,
+  NextLunarApsis,
   Observer,
   RotateVector,
-  Rotation_EQJ_EQD,
   RotationAxis,
+  Rotation_EQJ_EQD,
+  SearchLunarApsis,
+  SearchMoonPhase,
   SearchRiseSet,
   SiderealTime,
   Vector,
@@ -43,6 +49,12 @@ export interface MoonSolution {
   /** Lit fraction of the visible disk, 0..1. Derived from sunDir, so the number
       beside the moon can never disagree with the moon. */
   illumFraction: number;
+
+  /** From you to the moon's centre, in moon radii. */
+  distance: number;
+
+  /** How brightly sunlit ground shines, against 1 at an average full moon. */
+  groundBrightness: number;
 
   altitudeDeg: number;
   azimuthDeg: number;
@@ -120,6 +132,41 @@ function nameOf(elongationDeg: number): string {
   return "Waning Crescent";
 }
 
+const MOON_RADIUS_KM = 1737.4;
+
+/** How much of the surface's scattering is lunar rather than plain Lambert, as a
+    polynomial in the phase angle in degrees. From USGS ISIS, LunarLambertMcEwen. */
+export const LUNAR_SHARE = [1, -0.019, 0.000242, -0.00000146] as const;
+
+/**
+ * Average brightness of the sunlit ground at a phase angle, against 1 at full.
+ *
+ * A half moon gives a tenth of a full moon's light from half its area, so its
+ * ground really is dimmer. The total light is the standard magnitude curve, the
+ * one JPL Horizons uses. Dividing it by what the scattering law alone would send
+ * from that shape leaves the part the law does not explain.
+ *
+ * Your distance is missing on purpose. A nearer moon covers more sky, and that is
+ * the whole reason it gives more light: the ground itself looks no brighter.
+ */
+export function groundBrightness(phaseAngle: number): number {
+  // Past 150 degrees the curve is an extrapolation and the ratio runs away.
+  const deg = Math.min(150, phaseAngle);
+  const total = 10 ** (-0.4 * (0.026 * deg + 4e-9 * deg ** 4));
+  const [a, b, c, d] = LUNAR_SHARE;
+  const share = Math.max(0, a + deg * (b + deg * (c + deg * d)));
+  const rad = deg * DEG;
+  // Each law summed over the visible disk.
+  const lunar =
+    deg < 1e-3
+      ? 1
+      : 1 -
+        Math.sin(rad / 2) * Math.tan(rad / 2) * Math.log(1 / Math.tan(rad / 4));
+  const lambert =
+    ((2 / 3) * (Math.sin(rad) + (Math.PI - rad) * Math.cos(rad))) / Math.PI;
+  return total / (share * lunar + (1 - share) * lambert);
+}
+
 export function solveMoon(i: Inputs): MoonSolution {
   // No `new Date()` fallback here: solveMoon runs inside a useMemo during
   // render, and Cache Components makes a clock read there a hard build error.
@@ -161,6 +208,7 @@ export function solveMoon(i: Inputs): MoonSolution {
   ];
 
   const sunDir = toScene(sunDirEq);
+  const phaseAngle = Math.acos(Math.min(1, Math.max(-1, sunDir[2]))) / DEG;
 
   // Lunar body frame from the IAU rotation model, which already contains both
   // optical and diurnal libration — no separate Libration() call needed.
@@ -192,6 +240,8 @@ export function solveMoon(i: Inputs): MoonSolution {
     // Rotation preserves angles, so the phase angle is just sunDir's component
     // along the view direction. Lit fraction of a sphere is (1 + cos phase) / 2.
     illumFraction: (1 + sunDir[2]) / 2,
+    distance: (moon.dist * KM_PER_AU) / MOON_RADIUS_KM,
+    groundBrightness: groundBrightness(phaseAngle) / sun.dist ** 2,
     altitudeDeg: horizon.altitude,
     azimuthDeg: horizon.azimuth,
     limbScreenAngleRad: Math.atan2(sunDir[0], sunDir[1]),
@@ -233,4 +283,37 @@ export function geocentricSubEarth(date: Date): { lat: number; lon: number } {
     lon:
       Math.atan2(dot(toEarth, cross(pole, prime)), dot(toEarth, prime)) / DEG,
   };
+}
+
+/**
+ * Whether the full moon nearest this date is a supermoon: at least 90% of the way
+ * from that orbit's farthest point to its closest. This is Fred Espenak's rule,
+ * and `npm run verify` checks it against his published table.
+ */
+export function isSupermoon(date: Date): boolean {
+  const DAYS = 86_400_000;
+  const full = SearchMoonPhase(180, new Date(date.getTime() - 3 * DAYS), 6);
+  if (!full) {
+    return false;
+  }
+  // The closest and farthest points on either side, keeping the nearest of each.
+  const nearest: Partial<Record<ApsisKind, Apsis>> = {};
+  let apsis = SearchLunarApsis(full.AddDays(-28));
+  while (apsis.time.ut < full.ut + 28) {
+    const best = nearest[apsis.kind];
+    if (
+      !best ||
+      Math.abs(apsis.time.ut - full.ut) < Math.abs(best.time.ut - full.ut)
+    ) {
+      nearest[apsis.kind] = apsis;
+    }
+    apsis = NextLunarApsis(apsis);
+  }
+  const perigee = nearest[ApsisKind.Pericenter];
+  const apogee = nearest[ApsisKind.Apocenter];
+  if (!perigee || !apogee) {
+    return false;
+  }
+  const km = GeoVector(Body.Moon, full, true).Length() * KM_PER_AU;
+  return (apogee.dist_km - km) / (apogee.dist_km - perigee.dist_km) >= 0.9;
 }

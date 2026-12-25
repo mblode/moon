@@ -102,17 +102,23 @@ would loop.
 - **The moon is tidally locked in the scene.** The mesh holds still and the light
   direction moves around it, which is how phases work physically. Rotating the
   moon instead would look similar and be wrong.
-- **The moon uses a Lommel-Seeliger diffuse term, not Lambert.** Regolith is
-  retroreflective, so radiance goes as `mu0 / (mu0 + mu)`. `LUNAR_BRDF` in
-  `moon-scene.tsx` patches that into `meshStandardMaterial` through
-  `onBeforeCompile`. It is what makes a full moon render as a flat bright disk
-  instead of a shaded ball — with plain Lambert the limb falls to black, because
-  at full phase `N.L` is just the cosine of the angle from disk centre.
-  Reverting to a stock material to "simplify" re-introduces that. Exposure
-  rolls off toward white after the ratio rather than scaling it, because the
-  canvas is `flat` with no tone mapping to catch clipped highlands. A gate on the
-  smooth sphere's normal keeps facets past the terminator dark. The patch reads `directionalLights[0]`, so it assumes the sun stays
-  the scene's only direct light.
+- **The moon uses the lunar-Lambert law, not three's Lambert.** Regolith throws
+  light back toward the sun, so a full moon is lit evenly to its edge instead of
+  looking like a shaded ball. `LUNAR_BRDF` in `moon-scene.tsx` blends that with
+  Lambert by phase angle, using USGS coefficients. Reverting to a stock material
+  to "simplify" brings the ball back.
+- **Geometry is physics; contrast and exposure are photography.** The last lines
+  of `LUNAR_BRDF` add contrast to the ground, never to the light, so the
+  terminator stays where the geometry puts it. A test holds the contrast.
+- **The camera stands at the moon's real distance with a fixed zoom**, so a
+  supermoon is drawn bigger in true proportion. Fitting the disk to its box
+  instead would make every moon the same size.
+- **A supermoon's ground is no brighter.** It gives more light only because it
+  covers more sky, so distance must not touch `groundBrightness`. Phase does: a
+  half moon's ground really is dimmer, eased by a cube root for the screen.
+- **Checks 12 and 13 in `npm run verify` compare against JPL Horizons**, saved
+  in `scripts/horizons.json`. They are the only ones that share no code with
+  astronomy-engine, so keep them.
 - **Southern-hemisphere orientation is real behaviour, not a detail.** It falls
   out of the zenith-up frame above, so a crescent leans the right way below the
   equator. Anything touching phase naming or orientation needs checking at a

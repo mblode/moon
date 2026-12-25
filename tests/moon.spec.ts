@@ -1,6 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { canvasBrightness, litPixels, settledBrightness } from "./helpers";
+import { solveMoon } from "../lib/astro";
+import { guessPlace } from "../lib/location";
+import {
+  canvasBrightness,
+  diskWidth,
+  litPixels,
+  settledBrightness,
+  surfaceLevels,
+} from "./helpers";
 
 // A 95 percent lit moon, so a black canvas is unmistakably a failure.
 const GIBBOUS = new Date("2026-12-25T20:25:00Z");
@@ -140,7 +148,7 @@ test.describe("at a fixed size", () => {
 
   test("keeps the night side dark", async ({ page }) => {
     // Facets past the terminator lit up near the limb of this 30% crescent: 435
-    // pixels of them with the old maps, 25 with these if the gate is removed.
+    // pixels of them with the old maps, 59 with these if the gate is removed.
     await page.clock.setFixedTime(new Date("2027-01-01T20:26:00Z"));
     await page.goto("/moon");
     await expect(page.getByText(/Waning Crescent.*30% lit/u)).toBeVisible();
@@ -148,6 +156,37 @@ test.describe("at a fixed size", () => {
     const nearDarkLimb = { bottom: 0.81, left: 0.47, right: 1.02, top: 0.26 };
     expect(await litPixels(page, nearDarkLimb)).toBe(0);
   });
+});
+
+test("a full moon has dark seas and bright highlands", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-28T04:18:00Z"));
+  await page.goto("/moon");
+  await settledBrightness(page);
+  const { bright, brightest, dark } = await surfaceLevels(page);
+  // Flat grey was 55 apart. Bright ground must still hold detail, so not white.
+  expect(bright - dark).toBeGreaterThan(90);
+  expect(brightest).toBeLessThan(250);
+});
+
+test("names a supermoon, and draws it bigger", async ({ page }) => {
+  // The closest full moon of 2026, and an ordinary one.
+  const width = async (date: string, title: RegExp) => {
+    await page.clock.setFixedTime(new Date(date));
+    await page.goto("/moon");
+    await expect(page.getByText(title)).toBeVisible();
+    await settledBrightness(page);
+    return diskWidth(page);
+  };
+  const near = await width("2026-12-24T01:28:00Z", /^Supermoon.*100% lit/u);
+  const far = await width("2026-05-31T08:45:00Z", /^Full Moon.*100% lit/u);
+  // Tests run in London, where the near one is also high overhead.
+  const { lat, lon } = guessPlace("Europe/London");
+  const distance = (date: string) =>
+    solveMoon({ date: new Date(date), lat, lon }).distance;
+  const expected =
+    distance("2026-05-31T08:45:00Z") / distance("2026-12-24T01:28:00Z");
+  expect(expected).toBeGreaterThan(1.15);
+  expect(Math.abs(near / far / expected - 1)).toBeLessThan(0.01);
 });
 
 test("downloads each surface map once", async ({ page }) => {

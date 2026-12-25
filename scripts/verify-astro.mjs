@@ -7,6 +7,8 @@
  * Meeus, or astronomy-engine functions solveMoon does not itself call — so a
  * sign error cannot pass by agreeing with itself.
  */
+import { readFileSync } from "node:fs";
+
 import {
   Body,
   Illumination,
@@ -18,7 +20,13 @@ import {
   Equator,
 } from "astronomy-engine";
 
-import { geocentricSubEarth, nextRise, solveMoon } from "../lib/astro.ts";
+import {
+  geocentricSubEarth,
+  isSupermoon,
+  LUNAR_SHARE,
+  nextRise,
+  solveMoon,
+} from "../lib/astro.ts";
 import { guessPlace, PLACES } from "../lib/location.ts";
 import { ZONE_ALIASES, ZONES } from "../lib/zones.ts";
 
@@ -407,6 +415,148 @@ console.log("\n11. The next moonrise is when the moon comes up");
     low > -0.23 && high < 0
   );
   check(`${missing} missing below 60 degrees`, missing === 0);
+}
+
+console.log("\n12. The whole picture against JPL Horizons");
+{
+  // The other checks share astronomy-engine with the code they test. This one
+  // shares nothing: the numbers are NASA's, saved in horizons.json.
+  const horizons = JSON.parse(
+    readFileSync(new URL("horizons.json", import.meta.url), "utf-8")
+  );
+  const worst = { face: 0, lit: 0, roll: 0, sun: 0 };
+  const track = (key, value) => {
+    worst[key] = Math.max(worst[key], Math.abs(value));
+  };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const onMoon = (v, axes) => [dot(v, axes.x), dot(v, axes.y), dot(v, axes.z)];
+  const fromLatLon = (lat, lon) => [
+    Math.cos(lat * DEG) * Math.cos(lon * DEG),
+    Math.cos(lat * DEG) * Math.sin(lon * DEG),
+    Math.sin(lat * DEG),
+  ];
+  const apart = (a, b) =>
+    Math.atan2(Math.hypot(...cross(a, b)), dot(a, b)) / DEG;
+
+  let count = 0;
+  for (const { lat, lon, rows } of horizons.sites) {
+    for (const row of rows) {
+      const [utc, az, el, lit, obsLon, obsLat, sunLon, sunLat, pole] = row;
+      const s = solveMoon({ date: new Date(utc), lat, lon });
+      count += 1;
+      track(
+        "face",
+        apart(onMoon([0, 0, 1], s.bodyAxes), fromLatLon(obsLat, obsLon))
+      );
+      track(
+        "sun",
+        apart(onMoon(s.sunDir, s.bodyAxes), fromLatLon(sunLat, sunLon))
+      );
+      track("lit", s.illumFraction * 100 - lit);
+
+      // Which way is celestial north on screen, for someone facing the moon with
+      // the zenith up? In east-north-up axes, from the moon's own place in the sky.
+      const moon = [
+        Math.cos(el * DEG) * Math.sin(az * DEG),
+        Math.cos(el * DEG) * Math.cos(az * DEG),
+        Math.sin(el * DEG),
+      ];
+      const right = cross(moon, [0, 0, 1]);
+      const up = cross(right, moon);
+      const north = [0, Math.cos(lat * DEG), Math.sin(lat * DEG)];
+      const northOnScreen = Math.atan2(dot(north, right), dot(north, up)) / DEG;
+      // Position angles run toward east, which is anticlockwise on the sky.
+      const roll = Math.atan2(s.bodyAxes.z[0], s.bodyAxes.z[1]) / DEG;
+      track("roll", angDiff(roll, northOnScreen - pole));
+    }
+  }
+  const detail = (key) => `worst ${worst[key].toFixed(3)} over ${count}`;
+  check("the right face is toward you", worst.face < 0.05, detail("face"));
+  check("it is turned the right way up", worst.roll < 0.05, detail("roll"));
+  check("the sun is over the right spot", worst.sun < 0.05, detail("sun"));
+  check("the lit percentage matches", worst.lit < 0.05, detail("lit"));
+}
+
+console.log("\n13. Size and brightness against JPL Horizons, and supermoons");
+{
+  const { sites } = JSON.parse(
+    readFileSync(new URL("horizons.json", import.meta.url), "utf-8")
+  );
+
+  /** The whole disk's light, added up point by point with the shader's law. */
+  const diskLight = (phaseDeg) => {
+    const rad = phaseDeg * DEG;
+    const share = Math.max(
+      0,
+      LUNAR_SHARE.reduce((sum, k, i) => sum + k * phaseDeg ** i, 0)
+    );
+    const steps = 160;
+    let sum = 0;
+    let points = 0;
+    for (let i = 0; i < steps; i += 1) {
+      for (let j = 0; j < steps; j += 1) {
+        const x = ((i + 0.5) / steps) * 2 - 1;
+        const y = ((j + 0.5) / steps) * 2 - 1;
+        const mu = Math.sqrt(1 - x * x - y * y);
+        if (mu > 0) {
+          points += 1;
+          const mu0 = Math.max(0, x * Math.sin(rad) + mu * Math.cos(rad));
+          sum += (share * 2 * mu0) / (mu0 + mu) + (1 - share) * mu0;
+        }
+      }
+    }
+    return sum / points;
+  };
+
+  let size = 0;
+  const offsets = [];
+  for (const { lat, lon, rows } of sites) {
+    for (const row of rows) {
+      const [magnitude, arcsec] = row.slice(9);
+      const s = solveMoon({ date: new Date(row[0]), lat, lon });
+      const ours = (2 * Math.asin(1 / s.distance) * 3600) / DEG;
+      size = Math.max(size, Math.abs(ours / arcsec - 1));
+      const phase = Math.acos(s.sunDir[2]) / DEG;
+      // Past 150 degrees groundBrightness deliberately stops following the curve.
+      if (phase < 150) {
+        const light = (diskLight(phase) * s.groundBrightness) / s.distance ** 2;
+        offsets.push(-2.5 * Math.log10(light) - magnitude);
+      }
+    }
+  }
+  const mean = offsets.reduce((a, b) => a + b) / offsets.length;
+  const spread = Math.max(...offsets.map((o) => Math.abs(o - mean)));
+  check("apparent size", size < 0.001, `worst ${(size * 100).toFixed(3)}%`);
+  check(
+    "total light, up to a constant",
+    spread < 0.02,
+    `worst ${spread.toFixed(4)} magnitudes over ${offsets.length}`
+  );
+
+  // Every full supermoon from 2024 to 2029 in Fred Espenak's table:
+  // astropixels.com/ephemeris/moon/fullperigee2001.html
+  const published =
+    "2024-08-19 2024-09-18 2024-10-17 2024-11-15 2025-10-07 2025-11-05 2025-12-04 2026-01-03 2026-11-24 2026-12-24 2027-01-22 2027-02-20 2028-01-12 2028-02-10 2028-03-11 2028-04-09 2029-01-30 2029-02-28 2029-03-30 2029-04-28 2029-05-27";
+  const found = [];
+  let fulls = 0;
+  let full = SearchMoonPhase(180, new Date("2024-01-01T00:00:00Z"), 40);
+  while (full.date.getUTCFullYear() < 2030) {
+    fulls += 1;
+    if (isSupermoon(full.date)) {
+      found.push(full.date.toISOString().slice(0, 10));
+    }
+    full = SearchMoonPhase(180, full.AddDays(20), 40);
+  }
+  check(
+    "supermoons match the published table",
+    found.join(" ") === published,
+    `${found.length} of ${fulls} full moons`
+  );
 }
 
 console.log(

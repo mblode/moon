@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { nextRise, solveMoon } from "@/lib/astro";
+import { isSupermoon, nextRise, solveMoon } from "@/lib/astro";
 import { guessPlace, locate, PLACES, type Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
 
@@ -161,6 +161,10 @@ export function MoonApp() {
   const ready = nowMs !== null;
   const atNow = offsetDays === 0;
   const lit = litLabel(sol.illumFraction, sol.phaseName);
+  const title =
+    sol.phaseName === "Full Moon" && isSupermoon(date)
+      ? "Supermoon"
+      : sol.phaseName;
   // The range runs two years either way, so name the year once it is not this one.
   const otherYear =
     yearIn(date, place.tz) !== yearIn(new Date(nowMs ?? 0), place.tz);
@@ -178,7 +182,7 @@ export function MoonApp() {
       <div
         aria-label={
           ready
-            ? `The moon, ${sol.phaseName.toLowerCase()}, ${lit}, seen from ${place.name}`
+            ? `The moon, ${title.toLowerCase()}, ${lit}, seen from ${place.name}`
             : "The moon"
         }
         className={cn(
@@ -206,8 +210,7 @@ export function MoonApp() {
           <p className="m-0 text-[clamp(1rem,8cqi,1.375rem)] tracking-[-0.011em] tabular-nums">
             {ready ? (
               <>
-                {sol.phaseName}{" "}
-                <span className="px-[0.15em] opacity-40">·</span> {lit}
+                {title} <span className="px-[0.15em] opacity-40">·</span> {lit}
               </>
             ) : (
               "\u00A0"
@@ -237,7 +240,7 @@ export function MoonApp() {
         {/* Only the phase name is announced. React mutates this text node just
             four times per full sweep, so it self-throttles; putting the live
             numbers in here would queue an announcement per drag event. */}
-        <output className="sr-only">{ready ? sol.phaseName : ""}</output>
+        <output className="sr-only">{ready ? title : ""}</output>
 
         <TimeRuler
           baseMs={nowMs}

@@ -1,5 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
+import { solveMoon } from "../lib/astro";
+import { guessPlace } from "../lib/location";
+
 /** From the moon's centre, in radii, so it holds wherever the layout puts it. */
 interface Region {
   bottom: number;
@@ -8,8 +11,17 @@ interface Region {
   top: number;
 }
 
-/** The disk's share of the canvas's shorter side: DISK_FILL in moon-scene.tsx. */
-const DISK_FILL = 0.8;
+/** The disk's share of the canvas's shorter side: 80% for the closest moon there
+    ever is, 201 moon radii away, and less for the rest. */
+async function diskFill(page: Page): Promise<number> {
+  const { now, zone } = await page.evaluate(() => ({
+    now: Date.now(),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }));
+  const { lat, lon } = guessPlace(zone);
+  const { distance } = solveMoon({ date: new Date(now), lat, lon });
+  return (0.8 * 201) / distance;
+}
 
 /** Red channel of the canvas, in device pixels. Red stands in for brightness:
     the moon is close to grey. */
@@ -42,17 +54,35 @@ async function measure(page: Page, region?: Region) {
           ].map(Math.round)
         : [0, 0, width, height];
       const { data } = context.getImageData(x, y, w, h);
+      const levels: number[] = [];
+      let left = w;
       let lit = 0;
+      let right = 0;
       let sum = 0;
       for (let i = 0; i < data.length; i += 4) {
         sum += data[i];
-        lit += data[i] > 40 ? 1 : 0;
+        if (data[i] > 40) {
+          const column = (i / 4) % w;
+          left = Math.min(left, column);
+          lit += 1;
+          right = Math.max(right, column);
+        }
+        levels.push(data[i]);
       }
-      return { brightness: sum / (data.length / 4), lit };
+      levels.sort((a, b) => a - b);
+      const at = (share: number) => levels[Math.floor(levels.length * share)];
+      return {
+        bright: at(0.9),
+        brightness: sum / levels.length,
+        brightest: at(0.98),
+        dark: at(0.1),
+        lit,
+        width: right - left + 1,
+      };
     },
     {
       area: region,
-      fill: DISK_FILL,
+      fill: await diskFill(page),
       src: `data:image/png;base64,${png.toString("base64")}`,
     }
   );
@@ -68,6 +98,23 @@ export async function canvasBrightness(page: Page): Promise<number> {
 export async function litPixels(page: Page, region: Region): Promise<number> {
   const { lit } = await measure(page, region);
   return lit;
+}
+
+/** The dark seas against the bright highlands, over the middle of the disk. */
+export async function surfaceLevels(page: Page) {
+  const { bright, brightest, dark } = await measure(page, {
+    bottom: 0.65,
+    left: -0.65,
+    right: 0.65,
+    top: -0.65,
+  });
+  return { bright, brightest, dark };
+}
+
+/** From the first sunlit column to the last, so only a full moon's diameter. */
+export async function diskWidth(page: Page): Promise<number> {
+  const { width } = await measure(page);
+  return width;
 }
 
 /** Mean brightness once the maps are in and the fade has finished. */
