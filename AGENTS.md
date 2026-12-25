@@ -2,9 +2,9 @@
 
 Real-time 3D lunar visualisation at <https://blode.co/moon>. Next.js 16 App
 Router, React 19, Tailwind v4 with Blode UI, Three.js via `@react-three/fiber`
-and `drei`, orbital maths from `astronomy-engine`. No backend and no test
-runner, but `npm run verify` cross-checks the orbital maths against independent
-astronomy.
+and `drei`, orbital maths from `astronomy-engine`. No backend. `npm run verify`
+cross-checks the orbital maths against independent astronomy, and Playwright
+covers what only a browser can show.
 
 ## Commands
 
@@ -16,10 +16,17 @@ npm run lint          # ultracite check  (oxlint + oxfmt, not Biome)
 npm run format        # ultracite fix
 npm run check-types   # tsc --noEmit
 npm run verify        # cross-check solveMoon against closed-form astronomy
+npm run test:e2e      # Playwright against the production build; build first
 ```
 
 `next build` runs the project-local `tsc` CLI, so a type error fails the build.
-Diagnostics are raw `tsc` output with no Next code frames.
+Diagnostics are raw `tsc` output with no Next code frames. On a fresh clone run
+`build` before `check-types`: Next generates the types it needs.
+
+CI (`.github/workflows/ci.yml`) runs all of this on every pull request, with the
+browser tests in Chromium and WebKit. Linux WebKit is not iOS Safari, so a change
+to scrolling, layout or WebGL still needs a look on a real iPhone, using the
+Vercel preview.
 
 ## Layout
 
@@ -33,6 +40,7 @@ components/ui/              Blode UI (shadcn registry) button, select, spinner
 lib/astro.ts                all orbital maths -> MoonSolution
 lib/location.ts             where the viewer is, and the city picker
 scripts/verify-astro.mjs    the checks behind `npm run verify`
+tests/                      Playwright browser tests
 public/textures/            NASA LRO albedo, normal, roughness (WebP)
 ```
 

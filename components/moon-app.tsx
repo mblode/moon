@@ -92,6 +92,7 @@ export function MoonApp() {
   const [offsetDays, setOffsetDays] = useState(0);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the timezone only exists on the client
     setOrigin(guessPlace());
     // "Now" has to keep moving, or the page silently drifts from the sky.
     let timer: number;
@@ -276,10 +277,10 @@ export function MoonApp() {
     // grid-cols-1 rather than the implicit auto column: an auto track is
     // minmax(auto, max-content) and never clamps to the container, so the
     // console's 640px cap became the page's width and overflowed every phone.
-    <div className="grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr_auto] overlay:block">
-      <header className="scrim-top z-2 flex min-h-12 items-center justify-end px-gutter pt-[env(safe-area-inset-top)] overlay:fixed overlay:inset-x-0 overlay:top-0">
+    <div className="overlay:block grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr_auto]">
+      <header className="scrim-top px-gutter overlay:fixed overlay:inset-x-0 overlay:top-0 z-2 flex min-h-12 items-center justify-end pt-[env(safe-area-inset-top)]">
         <a
-          className="inline-flex items-center rounded-full p-2 text-muted-foreground transition-colors hover:text-foreground"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center rounded-full p-2 transition-colors"
           href="https://github.com/mblode/moon"
           rel="noreferrer"
           target="_blank"
@@ -296,7 +297,7 @@ export function MoonApp() {
             : "The moon"
         }
         className={cn(
-          "relative min-h-0 select-none transition-opacity duration-700 overlay:fixed overlay:inset-0",
+          "overlay:fixed overlay:inset-0 relative min-h-0 transition-opacity duration-700 select-none",
           ready ? "opacity-100" : "opacity-0"
         )}
         role="img"
@@ -328,7 +329,7 @@ export function MoonApp() {
         </div>
       </div>
 
-      <div className="scrim-bottom z-2 grid grid-cols-1 justify-items-center gap-3 px-gutter pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-center overlay:fixed overlay:inset-x-0 overlay:bottom-0 overlay:pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <div className="scrim-bottom px-gutter overlay:fixed overlay:inset-x-0 overlay:bottom-0 overlay:pb-[calc(1.5rem+env(safe-area-inset-bottom))] z-2 grid grid-cols-1 justify-items-center gap-3 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-center">
         {/* Exactly the button's own width, so the readout clears it instead of
             being overlapped on a small phone. The button is absolutely
             positioned against the padding box, so this does not move it, and
@@ -338,7 +339,7 @@ export function MoonApp() {
               Unix epoch, so the prerendered HTML carried a 1970 phase that
               crawlers and cached copies showed as tonight's. Hold each line's
               height with a no-break space instead. */}
-          <p className="m-0 text-[1.375rem] tabular-nums tracking-[-0.011em]">
+          <p className="m-0 text-[1.375rem] tracking-[-0.011em] tabular-nums">
             {ready ? (
               <>
                 {sol.phaseName}{" "}
@@ -348,7 +349,7 @@ export function MoonApp() {
               " "
             )}
           </p>
-          <p className="m-0 text-muted-foreground text-sm tabular-nums">
+          <p className="text-muted-foreground m-0 text-sm tabular-nums">
             {ready ? (
               <>
                 {dateTime.format(date)}{" "}
@@ -366,7 +367,7 @@ export function MoonApp() {
           <Button
             aria-label="Back to now"
             className={cn(
-              "-translate-y-1/2 absolute top-1/2 rounded-full",
+              "absolute top-1/2 -translate-y-1/2 rounded-full",
               // On the side it takes you toward.
               offsetDays > 0 ? "left-0" : "right-0",
               atNow && "invisible"
@@ -392,7 +393,7 @@ export function MoonApp() {
           onOffsetChange={setOffsetDays}
         />
 
-        <div className="flex flex-wrap items-center justify-center gap-2 text-muted-foreground text-sm">
+        <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-sm">
           <span id="place-label">View from</span>
           <Select
             onValueChange={(value: string) => {

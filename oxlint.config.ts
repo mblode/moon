@@ -22,7 +22,6 @@ export default defineConfig({
     "prefer-destructuring": "off",
     "prefer-optional-catch-binding": "off",
     "prefer-query-selector": "off",
-    "react-compiler": "off",
     "sort-keys": "off",
     "unicorn/catch-error-name": "off",
   },
