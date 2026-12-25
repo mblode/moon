@@ -5,7 +5,9 @@ import { guessPlace } from "../lib/location";
 import {
   canvasBrightness,
   diskWidth,
-  litPixels,
+  likeness,
+  litNightPixels,
+  moonPicture,
   settledBrightness,
   surfaceLevels,
 } from "./helpers";
@@ -147,14 +149,13 @@ test.describe("at a fixed size", () => {
   test.use({ deviceScaleFactor: 2, viewport: { height: 800, width: 1280 } });
 
   test("keeps the night side dark", async ({ page }) => {
-    // Facets past the terminator lit up near the limb of this 30% crescent: 435
-    // pixels of them with the old maps, 59 with these if the gate is removed.
+    // Facets past the terminator lit up near the limb of this 30% crescent:
+    // thousands of pixels of them if the gate in moon-scene.tsx is removed.
     await page.clock.setFixedTime(new Date("2027-01-01T20:26:00Z"));
     await page.goto("/moon");
     await expect(page.getByText(/Waning Crescent.*30% lit/u)).toBeVisible();
     await settledBrightness(page);
-    const nearDarkLimb = { bottom: 0.81, left: 0.47, right: 1.02, top: 0.26 };
-    expect(await litPixels(page, nearDarkLimb)).toBe(0);
+    expect(await litNightPixels(page)).toBe(0);
   });
 });
 
@@ -166,6 +167,29 @@ test("a full moon has dark seas and bright highlands", async ({ page }) => {
   // Flat grey was 55 apart. Bright ground must still hold detail, so not white.
   expect(bright - dark).toBeGreaterThan(90);
   expect(brightest).toBeLessThan(250);
+});
+
+test.describe("from Brisbane", () => {
+  test.use({ timezoneId: "Australia/Brisbane" });
+
+  test("the moon does not flip between two days", async ({ page }) => {
+    // Reported from an iPhone: at this clock time the moon passes under
+    // Brisbane's feet between 16 and 17 February, and it turned upside down.
+    await page.clock.setFixedTime(new Date("2026-12-25T22:07:00Z"));
+    await page.goto("/moon");
+    await expect(page.getByText(/Waning Gibbous.*95% lit/u)).toBeVisible();
+    const slider = page.getByRole("slider");
+    await slider.fill("52");
+    await expect(page.getByText(/16 Feb/u).first()).toBeVisible();
+    await settledBrightness(page);
+    const before = await moonPicture(page);
+    await slider.fill("53");
+    await expect(page.getByText(/Waxing Gibbous.*78% lit/u)).toBeVisible();
+    await settledBrightness(page);
+    expect(
+      await likeness(page, before, await moonPicture(page))
+    ).toBeGreaterThan(0.5);
+  });
 });
 
 test("names a supermoon, and draws it bigger", async ({ page }) => {

@@ -20,7 +20,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isSupermoon, nextRise, solveMoon } from "@/lib/astro";
+import {
+  HORIZON_DEG,
+  isSupermoon,
+  nextRise,
+  solveMoon,
+  steadyLean,
+} from "@/lib/astro";
 import { guessPlace, locate, PLACES, type Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +36,6 @@ const MoonScene = dynamic(() => import("@/components/moon-scene"), {
 });
 
 const DAY_MS = 86_400_000;
-/** The moon's upper edge clears the horizon while its centre is still just
- *  below. `npm run verify` checks that nextRise always lands above this, so the
-    page cannot say "rises" of a moon that is already up. */
-const HORIZON_DEG = -0.23;
 
 // Formatted in the timezone of the place you are viewing from, so the clock is
 // the one you would be reading if you were standing there. That removes the
@@ -150,9 +152,18 @@ export function MoonApp() {
     [nowMs, offsetDays]
   );
 
+  const lean = useMemo(
+    () =>
+      steadyLean({
+        date: new Date(nowMs ?? 0),
+        lat: place.lat,
+        lon: place.lon,
+      }),
+    [nowMs, place.lat, place.lon]
+  );
   const sol = useMemo(
-    () => solveMoon({ date, lat: place.lat, lon: place.lon }),
-    [date, place.lat, place.lon]
+    () => solveMoon({ date, lat: place.lat, lean, lon: place.lon }),
+    [date, lean, place.lat, place.lon]
   );
 
   const scrubber = useRef<ScrubberHandle>(null);

@@ -27,9 +27,10 @@
   moon radii away to the real 221.
 - The disk now changes size with distance, and its ground dims away from full.
   Full supermoons are named, by Fred Espenak's rule.
-- The tilt was audited against JPL Horizons and is right to 0.005 degrees. From
-  places the moon passes almost overhead, it really does turn by up to 170
-  degrees from one day to the next at the same clock time.
+- The tilt was audited against JPL Horizons and is right to 0.005 degrees. Being
+  right was not enough: scrolling by whole days at one clock time still flipped the
+  moon when it passed overhead or underfoot, which the owner reported from an
+  iPhone. Other days now borrow the lean the moon has right now.
 - Not modelled: shadows that peaks cast across the ground, eclipses, the reddening
   of a low moon, the extra glow within a few degrees of full, and the moon being
   hidden when it is below the horizon.

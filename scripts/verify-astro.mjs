@@ -26,6 +26,7 @@ import {
   LUNAR_SHARE,
   nextRise,
   solveMoon,
+  steadyLean,
 } from "../lib/astro.ts";
 import { guessPlace, PLACES } from "../lib/location.ts";
 import { ZONE_ALIASES, ZONES } from "../lib/zones.ts";
@@ -411,7 +412,7 @@ console.log("\n11. The next moonrise is when the moon comes up");
   }
   check(
     `${checked} rises, centre ${low.toFixed(3)} to ${high.toFixed(3)} deg`,
-    // Above HORIZON_DEG in moon-app.tsx, and not yet clear of the horizon.
+    // Above HORIZON_DEG in lib/astro.ts, and not yet clear of the horizon.
     low > -0.23 && high < 0
   );
   check(`${missing} missing below 60 degrees`, missing === 0);
@@ -556,6 +557,60 @@ console.log("\n13. Size and brightness against JPL Horizons, and supermoons");
     "supermoons match the published table",
     found.join(" ") === published,
     `${found.length} of ${fulls} full moons`
+  );
+}
+
+console.log("\n14. The moon never flips while you scroll through the days");
+{
+  const roll = (s) => Math.atan2(s.bodyAxes.z[0], s.bodyAxes.z[1]) / DEG;
+  const DAY = 86_400_000;
+  // The moment of the reported flip, then other hours and seasons.
+  const moments = [
+    "2026-12-25T22:07:00Z",
+    "2026-12-26T14:00:00Z",
+    "2027-06-11T06:00:00Z",
+  ];
+  let held = 0;
+  let free = 0;
+  let nowError = 0;
+  let upNow = 0;
+  for (const { lat, lon } of PLACES) {
+    for (const moment of moments) {
+      const now = new Date(moment);
+      const lean = steadyLean({ date: now, lat, lon });
+      const truth = solveMoon({ date: now, lat, lon });
+      if (truth.altitudeDeg > 0) {
+        upNow += 1;
+        const shown = solveMoon({ date: now, lat, lean, lon });
+        nowError = Math.max(
+          nowError,
+          Math.abs(angDiff(roll(shown), roll(truth)))
+        );
+      }
+      let last = null;
+      for (let day = 0; day <= 60; day += 1) {
+        const date = new Date(now.getTime() + day * DAY);
+        const next = {
+          free: roll(solveMoon({ date, lat, lon })),
+          held: roll(solveMoon({ date, lat, lean, lon })),
+        };
+        if (last) {
+          held = Math.max(held, Math.abs(angDiff(next.held, last.held)));
+          free = Math.max(free, Math.abs(angDiff(next.free, last.free)));
+        }
+        last = next;
+      }
+    }
+  }
+  check(
+    "it turns only slightly from one day to the next",
+    held < 8,
+    `at most ${held.toFixed(1)} deg; ${free.toFixed(0)} without holding the lean`
+  );
+  check(
+    "right now, the lean is the true one",
+    upNow > 0 && nowError < 1e-6,
+    `${upNow} skies with the moon up`
   );
 }
 

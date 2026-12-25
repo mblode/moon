@@ -93,12 +93,13 @@ would loop.
   sign error cannot pass by agreeing with itself.
 - **The scene frame is zenith-up, not north-up.** +Y is the observer's zenith,
   which is what makes a crescent lean differently from Melbourne than from
-  London. A north-up frame would look stable but would flatten that difference
-  and kill the page's whole claim.
-- **The time slider steps in whole days on purpose.** The zenith-up frame rolls
-  once per day as the earth turns, so scrubbing by hours tumbles the disk through
-  roughly 30 rotations end to end. At a fixed time of day only the slow drift is
-  left, about 45 degrees across the range.
+  London. A north-up frame would flatten that difference and kill the page's
+  whole claim.
+- **The lean is true for now, and other days borrow it.** At one clock time the
+  moon is in a different part of the sky each day, so its true lean flips by up to
+  180 degrees between two days when it passes overhead or underfoot. `steadyLean`
+  holds it still. While the moon is down it uses the lean it will rise with. The
+  phase, face and size always belong to the day on screen.
 - **The moon is tidally locked in the scene.** The mesh holds still and the light
   direction moves around it, which is how phases work physically. Rotating the
   moon instead would look similar and be wrong.

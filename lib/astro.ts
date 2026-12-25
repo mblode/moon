@@ -25,6 +25,8 @@ export interface Inputs {
   lat: number;
   lon: number;
   elev?: number;
+  /** Hold the moon at this lean instead of its true one. See steadyLean. */
+  lean?: number;
 }
 
 type Vec3 = [number, number, number];
@@ -50,6 +52,10 @@ export interface MoonSolution {
       beside the moon can never disagree with the moon. */
   illumFraction: number;
 
+  /** Which way is up: degrees from celestial north to the top of the picture,
+      turning toward celestial west. */
+  lean: number;
+
   /** From you to the moon's centre, in moon radii. */
   distance: number;
 
@@ -73,6 +79,7 @@ const HOURS = Math.PI / 12;
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1],
@@ -193,13 +200,15 @@ export function solveMoon(i: Inputs): MoonSolution {
   // moon on the celestial equator must put *west* on screen right, because you
   // are looking at the sky rather than down at a map.
   const forward = scale(uM, -1);
-  let up = sub(zenith, scale(uM, dot(zenith, uM)));
-  if (Math.hypot(up[0], up[1], up[2]) < 1e-6) {
-    // Moon at the zenith: there is genuinely no "up". Fall back to north.
-    const north: Vec3 = [0, 0, 1];
-    up = sub(north, scale(uM, dot(north, uM)));
-  }
-  up = normalize(up);
+  const pole: Vec3 = [0, 0, 1];
+  const north = normalize(sub(pole, scale(uM, dot(pole, uM))));
+  const west = cross(uM, north);
+  // Straight overhead there is genuinely no "up", and atan2(0, 0) gives north.
+  const lean =
+    i.lean ?? Math.atan2(dot(zenith, west), dot(zenith, north)) / DEG;
+  const up = normalize(
+    add(scale(north, Math.cos(lean * DEG)), scale(west, Math.sin(lean * DEG)))
+  );
   const right = normalize(cross(uM, up));
   const toScene = (v: Vec3): Vec3 => [
     dot(v, right),
@@ -240,6 +249,7 @@ export function solveMoon(i: Inputs): MoonSolution {
     // Rotation preserves angles, so the phase angle is just sunDir's component
     // along the view direction. Lit fraction of a sphere is (1 + cos phase) / 2.
     illumFraction: (1 + sunDir[2]) / 2,
+    lean,
     distance: (moon.dist * KM_PER_AU) / MOON_RADIUS_KM,
     groundBrightness: groundBrightness(phaseAngle) / sun.dist ** 2,
     altitudeDeg: horizon.altitude,
@@ -251,6 +261,11 @@ export function solveMoon(i: Inputs): MoonSolution {
   };
 }
 
+/** The moon's upper edge clears the horizon while its centre is still just
+ *  below. `npm run verify` checks that nextRise always lands above this, so the
+    page cannot say "rises" of a moon that is already up. */
+export const HORIZON_DEG = -0.23;
+
 /**
  * When the moon next comes up, or null near the poles, where it can stay down
  * for days. Two days ahead rather than one, because moonrise slips by most of an
@@ -259,6 +274,25 @@ export function solveMoon(i: Inputs): MoonSolution {
 export function nextRise({ date, lat, lon, elev = 0 }: Inputs): Date | null {
   const observer = new Observer(lat, lon, elev);
   return SearchRiseSet(Body.Moon, observer, 1, date, 2)?.date ?? null;
+}
+
+/**
+ * The lean to draw every day at, given the moment you are looking.
+ *
+ * The moon turns as it crosses the sky, and at one clock time it is in a
+ * different part of the sky each day. Drawn at its true lean it would flip upside
+ * down between two days whenever it passed overhead, or under your feet. So the
+ * lean is true for now, and other days borrow it.
+ *
+ * While the moon is down there is no lean to see, so use the one it rises with.
+ */
+export function steadyLean({ date, lat, lon }: Inputs): number {
+  const now = solveMoon({ date, lat, lon });
+  if (now.altitudeDeg > HORIZON_DEG) {
+    return now.lean;
+  }
+  const rise = nextRise({ date, lat, lon });
+  return rise ? solveMoon({ date: rise, lat, lon }).lean : now.lean;
 }
 
 /**
