@@ -9,6 +9,7 @@ import {
   RotateVector,
   Rotation_EQJ_EQD,
   RotationAxis,
+  SearchRiseSet,
   SiderealTime,
   Vector,
 } from "astronomy-engine";
@@ -43,7 +44,6 @@ export interface MoonSolution {
       beside the moon can never disagree with the moon. */
   illumFraction: number;
 
-  distanceKm: number;
   altitudeDeg: number;
   azimuthDeg: number;
 
@@ -58,7 +58,6 @@ export interface MoonSolution {
 
 const DEG = Math.PI / 180;
 const HOURS = Math.PI / 12;
-const AU_KM = 149_597_870.7;
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
@@ -193,7 +192,6 @@ export function solveMoon(i: Inputs): MoonSolution {
     // Rotation preserves angles, so the phase angle is just sunDir's component
     // along the view direction. Lit fraction of a sphere is (1 + cos phase) / 2.
     illumFraction: (1 + sunDir[2]) / 2,
-    distanceKm: moon.dist * AU_KM,
     altitudeDeg: horizon.altitude,
     azimuthDeg: horizon.azimuth,
     limbScreenAngleRad: Math.atan2(sunDir[0], sunDir[1]),
@@ -201,6 +199,16 @@ export function solveMoon(i: Inputs): MoonSolution {
     isWaxing: elongationDeg < 180,
     phaseName: nameOf(elongationDeg),
   };
+}
+
+/**
+ * When the moon next comes up, or null near the poles, where it can stay down
+ * for days. Two days ahead rather than one, because moonrise slips by most of an
+ * hour a day and some days have none.
+ */
+export function nextRise({ date, lat, lon, elev = 0 }: Inputs): Date | null {
+  const observer = new Observer(lat, lon, elev);
+  return SearchRiseSet(Body.Moon, observer, 1, date, 2)?.date ?? null;
 }
 
 /**

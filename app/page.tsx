@@ -121,7 +121,7 @@ export default function Page() {
 
       <MoonApp />
 
-      <main className="full-bleed-bg px-gutter relative z-3 mx-auto max-w-[62ch] py-8 text-[1.0625rem]/[1.65]">
+      <main className="px-gutter mx-auto max-w-[62ch] py-8 text-[1.0625rem]/[1.65]">
         {/* `product` has to be the exact string in the BreadcrumbList above:
             Google reads a mismatch between the visible trail and the markup as
             an error. */}
@@ -179,10 +179,10 @@ export default function Page() {
         </p>
       </main>
 
-      <footer className="full-bleed-bg px-gutter text-muted-foreground relative z-3 flex flex-wrap items-center justify-center gap-1 pb-[calc(2rem+env(safe-area-inset-bottom))] text-sm">
+      <footer className="px-gutter text-muted-foreground flex flex-wrap items-center justify-center gap-1 pb-[calc(2rem+env(safe-area-inset-bottom))] text-sm">
         Crafted by
         <a
-          className="hover:text-foreground flex items-center gap-2 rounded-full px-2 py-1 transition-colors"
+          className="hover:text-foreground flex min-h-11 items-center gap-2 px-2 transition-colors"
           href="https://blode.co"
           rel="author"
         >
@@ -204,6 +204,15 @@ export default function Page() {
         {/* The edge back to the hub. Same origin behind a rewrite, so same tab
             and no rel: this zone was otherwise a dead end. See
             blode-co/apps/web/.claude/knowledge/zone-conventions.md. */}
+        <span className="opacity-40">·</span>
+        <a
+          className="hover:text-foreground flex min-h-11 items-center px-2 transition-colors"
+          href="https://github.com/mblode/moon"
+          rel="noreferrer"
+          target="_blank"
+        >
+          Source
+        </a>
       </footer>
     </>
   );

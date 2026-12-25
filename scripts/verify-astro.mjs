@@ -18,7 +18,7 @@ import {
   Equator,
 } from "astronomy-engine";
 
-import { geocentricSubEarth, solveMoon } from "../lib/astro.ts";
+import { geocentricSubEarth, nextRise, solveMoon } from "../lib/astro.ts";
 import { guessPlace, PLACES } from "../lib/location.ts";
 import { ZONE_ALIASES, ZONES } from "../lib/zones.ts";
 
@@ -379,6 +379,34 @@ console.log("\n10. Every timezone shows its own city's sky");
         Math.abs(place.lon - lon) < 1
     );
   }
+}
+
+console.log("\n11. The next moonrise is when the moon comes up");
+{
+  let low = 90;
+  let high = -90;
+  let checked = 0;
+  let missing = 0;
+  for (const { lat, lon } of PLACES) {
+    for (let day = 0; day < 365; day += 5) {
+      const date = new Date(Date.UTC(2026, 0, 1 + day));
+      const rise = nextRise({ date, lat, lon });
+      if (!rise) {
+        missing += Math.abs(lat) < 60 ? 1 : 0;
+        continue;
+      }
+      checked += 1;
+      const { altitudeDeg } = solveMoon({ date: rise, lat, lon });
+      low = Math.min(low, altitudeDeg);
+      high = Math.max(high, altitudeDeg);
+    }
+  }
+  check(
+    `${checked} rises, centre ${low.toFixed(3)} to ${high.toFixed(3)} deg`,
+    // Above HORIZON_DEG in moon-app.tsx, and not yet clear of the horizon.
+    low > -0.23 && high < 0
+  );
+  check(`${missing} missing below 60 degrees`, missing === 0);
 }
 
 console.log(

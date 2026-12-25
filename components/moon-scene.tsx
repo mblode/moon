@@ -106,33 +106,24 @@ function applyLunarBrdf(shader: { fragmentShader: string }) {
   );
 }
 
-/** Framing for a viewport at least as wide as it is tall. */
-const CAMERA_Z = 5.5;
-/** Disk radius as a share of the half-extent of the narrower axis. */
+const FOV = 35;
+/** The disk's share of the shorter side of whatever box it is given. */
 const DISK_FILL = 0.8;
 
-/**
- * The fov is vertical, so on a phone held upright the disk grows with the
- * height until it is all but touching both edges: 92 percent of the width at
- * 390x844. Backing the camera off restores the margin.
- *
- * Only viewports taller than they are wide move. min(1, aspect) makes the
- * required distance fall below CAMERA_Z everywhere else, so a laptop keeps the
- * hand-tuned framing exactly.
- */
+/** The fov is vertical, so a box taller than it is wide needs the camera further
+    back to keep the same margin at the sides. */
 function FitCamera() {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
 
   useLayoutEffect(() => {
-    const halfFov = (camera.fov * Math.PI) / 360;
-    const aspect = size.width / size.height;
+    const shortSide = Math.min(1, size.width / size.height);
+    // A sphere of radius 1 seen from z covers a half-angle of asin(1 / z), a
+    // little more than a flat disk would.
+    const edge = DISK_FILL * shortSide * Math.tan((FOV * Math.PI) / 360);
     // oxlint-disable-next-line react/immutability -- three objects are mutable by design
-    camera.position.z = Math.max(
-      CAMERA_Z,
-      1 / (DISK_FILL * Math.tan(halfFov) * Math.min(1, aspect))
-    );
+    camera.position.z = Math.hypot(1, 1 / edge);
     // Only the position changes, so the projection matrix still holds; r3f
     // rewrites it on resize. The frameloop is on demand, so ask for a frame.
     invalidate();
@@ -261,10 +252,8 @@ export default function MoonScene({ sol }: { sol: MoonSolution }) {
   const plain = <PlainMoon sol={sol} />;
   return (
     <Canvas
-      // 5.5 units back at 35 degrees leaves the disk clear of the console on a
-      // laptop viewport, with black around it. FitCamera holds that margin on
-      // taller-than-wide viewports, where the vertical fov would crop the disk.
-      camera={{ fov: 35, position: [0, 0, CAMERA_Z] }}
+      // FitCamera sets the distance.
+      camera={{ fov: FOV }}
       // `flat` disables ACES tone mapping, which crushes the midtones of a
       // single-light matte surface. Nothing here has any HDR range to map.
       // Three device pixels per CSS pixel on an iPhone. Affordable because a

@@ -4,11 +4,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* The fixed-overlay layout needs height as well as width. An iPhone in
-   landscape clears 768px but is only about 400px tall, which is not enough to
-   stack a full-bleed stage under a fixed console, so it keeps the flowing
-   layout instead. */
-@custom-variant overlay (@media (min-width: 48rem) and (min-height: 34rem));
+/* A phone on its side: too short to stack the readout under the moon, so they
+   sit side by side. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 34rem));
 
 @theme inline {
   --color-background: var(--background);
@@ -158,47 +156,10 @@
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
-/* ── page-specific ────────────────────────────────────────────────────────
-   Only what utilities cannot express: range pseudo-elements, the full-bleed
-   backdrop, and the scrims. Everything else is Tailwind in the markup. */
-
+/* The ruler's fade and minor ticks, which utilities cannot express. */
 @layer components {
-  /* The console is fixed and full width, so a column-width background would let
-     its ticks show through either side of the prose. Paint out to the viewport
-     edges without wrapping the prose in another element. */
-  .full-bleed-bg {
-    background: var(--background);
-    box-shadow: 0 0 0 100vmax var(--background);
-    clip-path: inset(0 -100vmax);
-  }
-
-  .scrim-top {
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--background) 85%, transparent),
-      transparent
-    );
-  }
-
-  .scrim-bottom {
-    background: linear-gradient(
-      to top,
-      color-mix(in oklab, var(--background) 92%, transparent) 55%,
-      transparent
-    );
-  }
-
-  /* The scrubber. Minor ticks are a repeating gradient rather than 1461 DOM
-     nodes; only the labels near the viewport are rendered. */
-  .scrubber {
-    scrollbar-width: none;
-    scroll-snap-type: x mandatory;
-    /* pan-y as well as pan-x: this is a full-width band sitting in the path
-       down to the prose, and pan-x alone means a thumb landing on it cannot
-       scroll the page at all. The browser axis-locks on the first move, so a
-       sideways drag still scrubs. */
-    touch-action: pan-x pan-y;
-    /* Fade the ends so the ruler reads as continuing past the edge. */
+  /* Fade the ends so it reads as continuing past the edge. */
+  .ruler {
     mask-image: linear-gradient(
       to right,
       transparent,
@@ -208,32 +169,20 @@
     );
   }
 
-  /* Snapping fights a pointer drag, which sets scrollLeft directly. */
-  .scrubber[data-dragging] {
-    scroll-snap-type: none;
-    scroll-behavior: auto;
-  }
-
-  .scrubber::-webkit-scrollbar {
-    display: none;
-  }
-
   /* Six minor ticks per day, purely for rhythm: they divide evenly into the
-     56px day so they stay aligned with the labelled day ticks above them.
-     Scrubbing still lands on whole days. */
-  .scrubber__ticks {
+     56px day so they stay aligned with the labelled ones. Thirteen days wide,
+     which covers the ruler with a day to slide. */
+  .ruler__ticks {
+    position: absolute;
+    top: 1px;
+    left: calc(50% - 6 * 56px);
+    width: calc(13 * 56px);
+    height: 5px;
+    transform: translateX(var(--ticks));
     background-image: repeating-linear-gradient(
       to right,
       color-mix(in oklab, var(--foreground) 22%, transparent) 0 1px,
       transparent 1px calc(56px / 6)
     );
-    background-position: 0 1px;
-    background-repeat: repeat-x;
-    background-size: auto 5px;
-  }
-
-  /* Snap to whole days so the time of day, and so the disk's roll, holds. */
-  .scrubber__ticks > * {
-    scroll-snap-align: center;
   }
 }
