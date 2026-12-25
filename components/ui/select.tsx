@@ -54,7 +54,7 @@ const SelectTrigger = ({
         size: size === "sm" ? "input-sm" : "input",
         variant: "input",
       }),
-      "w-full justify-between whitespace-normal pr-3",
+      "w-full justify-between pr-3 whitespace-normal",
       className
     )}
     data-slot="select-trigger"
@@ -131,7 +131,7 @@ const SelectContent = ({
       >
         <SelectPrimitive.Popup
           className={cn(
-            "data-open:fade-in-80 relative z-110 min-w-[8rem] origin-(--transform-origin) overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-soft data-closed:animate-out data-open:animate-in",
+            "data-open:fade-in-80 border-border bg-popover text-popover-foreground shadow-soft data-closed:animate-out data-open:animate-in relative z-110 min-w-[8rem] origin-(--transform-origin) overflow-hidden rounded-xl border",
             position === "popper" && "translate-y-1",
             className
           )}
@@ -173,7 +173,7 @@ const SelectItem = ({
 }: SelectPrimitive.Item.Props) => (
   <SelectPrimitive.Item
     className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-lg py-1.5 pr-8 pl-2 font-sans text-base leading-[22px] outline-hidden focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+      "focus:bg-accent focus:text-accent-foreground relative flex w-full cursor-default items-center rounded-lg py-1.5 pr-8 pl-2 font-sans text-base leading-[22px] outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
       className
     )}
     data-slot="select-item"
@@ -196,7 +196,7 @@ const SelectSeparator = ({
   ...props
 }: SelectPrimitive.Separator.Props) => (
   <SelectPrimitive.Separator
-    className={cn("mx-3 my-1 h-px bg-input", className)}
+    className={cn("bg-input mx-3 my-1 h-px", className)}
     data-slot="select-separator"
     {...props}
   />

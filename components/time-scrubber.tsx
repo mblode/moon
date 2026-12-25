@@ -180,7 +180,7 @@ export function TimeScrubber({
     }
     el.scrollLeft = scrollForDay(offsetDays);
     readyRef.current = true;
-    // biome-ignore lint/correctness/useExhaustiveDependencies: mount only
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- mount only
   }, []);
 
   // Follow changes that came from outside, i.e. the back-to-now button.
@@ -319,12 +319,12 @@ export function TimeScrubber({
     const date = baseMs === null ? null : new Date(baseMs + d * 86_400_000);
     labels.push(
       <div
-        className="-translate-x-1/2 absolute top-0 flex flex-col items-center"
+        className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
         key={d}
         style={{ left: (d + RANGE_DAYS) * DAY_PX }}
       >
-        <span className="h-3 w-px bg-foreground/40" />
-        <span className="mt-1 whitespace-nowrap text-[0.6875rem] text-muted-foreground">
+        <span className="bg-foreground/40 h-3 w-px" />
+        <span className="text-muted-foreground mt-1 text-[0.6875rem] whitespace-nowrap">
           {/* Before the clock is read only day zero has a label. Labelling
               every tick "Now" put dozens of them in the prerendered HTML. */}
           {d === 0
@@ -340,9 +340,9 @@ export function TimeScrubber({
       {/* The needle. Fixed at the centre; the ruler moves under it. */}
       <div
         aria-hidden="true"
-        className="-translate-x-1/2 pointer-events-none absolute top-0 left-1/2 z-1 flex flex-col items-center"
+        className="pointer-events-none absolute top-0 left-1/2 z-1 flex -translate-x-1/2 flex-col items-center"
       >
-        <span className="h-4 w-0.5 rounded-full bg-foreground" />
+        <span className="bg-foreground h-4 w-0.5 rounded-full" />
       </div>
 
       <div

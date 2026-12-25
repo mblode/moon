@@ -129,6 +129,7 @@ function FitCamera() {
   useLayoutEffect(() => {
     const halfFov = (camera.fov * Math.PI) / 360;
     const aspect = size.width / size.height;
+    // oxlint-disable-next-line react/immutability -- three objects are mutable by design
     camera.position.z = Math.max(
       CAMERA_Z,
       1 / (DISK_FILL * Math.tan(halfFov) * Math.min(1, aspect))

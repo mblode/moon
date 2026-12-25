@@ -72,7 +72,7 @@ There is no CI, and `vercel.json` `ignoreCommand` skips preview builds, so nothi
 - Add `.github/workflows/ci.yml` on pull requests: `npm ci`, `verify`, `lint`, `build`, `check-types`, then Playwright on Chromium and WebKit. Build comes before `check-types` because Next generates `LayoutProps` and image types.
 - Add `@playwright/test`, a `test:e2e` script and `playwright.config.ts` (web server `npm run start`, base URL `http://localhost:3000/moon`, Node 24 in CI). Browser behaviour is where nearly every bug above lives, and nothing in the repo can test it.
 - PR 1 adds one test only, in `tests/moon.spec.ts`: the page loads, the canvas is not black and there are no page errors. Every other Playwright row in Verification arrives in the PR that fixes its bug, so CI is never red by design.
-- Let previews build, by removing the `VERCEL_ENV = preview` clause. An iPhone check needs a URL. **Wait for the owner's answer** (see the end); the rest of PR 1 does not depend on it.
+- Let previews build, by removing the `VERCEL_ENV = preview` clause. An iPhone check needs a URL.
 
 ### PR 2: right moon, never a dead page
 
@@ -145,7 +145,7 @@ The whole screen:
 
 ## Decisions
 
-All made by the planner on 2026-12-25 from the owner's brief; none confirmed by the owner yet.
+All made by the planner on 2026-12-25 from the owner's brief. The owner then approved carrying out the plan as written.
 
 - **No new features on screen.** No share button, calendar, eclipse view or city search. Flips if: the page should become a tool people return to daily.
 - **Keep the ruler's 24-hour steps across daylight saving.** 8:25 pm becomes 9:25 pm in summer. The displayed time is true, and fixed steps stop the disk rolling, which `AGENTS.md` asks for. Known limit: a view near midnight can skip or repeat a ruler label at the change.
@@ -195,7 +195,7 @@ No stored data and no migrations. Each PR reverts on its own, and old textures s
 
 Record deviations in `docs/plans/moon-gold-standard.notes.md`.
 
-## Needed from the owner
+## Owner decisions
 
-1. Are Vercel preview builds acceptable? They were switched off on purpose, and the iPhone pass depends on them.
-2. Who does the iPhone pass, and on which model and iOS version?
+- 2026-12-25: the owner asked for the whole plan to be carried out and each PR merged when ready. Preview builds are turned back on as part of that.
+- Still open: who does the iPhone pass, and on which model and iOS version.

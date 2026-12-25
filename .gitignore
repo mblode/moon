@@ -41,6 +41,10 @@ Thumbs.db
 *.swp
 *.bak
 
+# Playwright
+test-results/
+playwright-report/
+
 # Next.js
 .next/
 next-env.d.ts
