@@ -1,7 +1,6 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import {
   type DirectionalLight,
@@ -9,23 +8,13 @@ import {
   type Mesh,
   type PerspectiveCamera,
   SRGBColorSpace,
-  Vector2,
+  TextureLoader,
   Vector3,
 } from "three";
 
 import { ErrorBoundary } from "@/components/error-boundary";
 import type { MoonSolution } from "@/lib/astro";
-
-export interface MoonTextures {
-  color: string;
-  normal: string;
-  roughness: string;
-}
-
-interface Props {
-  sol: MoonSolution;
-  textures: MoonTextures;
-}
+import { TEXTURES } from "@/lib/textures";
 
 /**
  * Lunar body frame -> sphere geometry frame.
@@ -70,30 +59,39 @@ const LIGHT_DISTANCE = 100;
  * three accumulates `directDiffuse` as mu0 * albedo / PI, so dividing by
  * (mu0 + mu) is the entire correction.
  *
- * Deliberately *not* normalised by the factor of 2 that would hold disk-centre
- * brightness at its Lambert value. The albedo map is a visually stretched LRO
- * product, not physical albedo: mean linear 0.32, max 0.91, with 13.6 percent
- * of pixels above 0.5. Doubling clips all of those to flat white at the sunward
- * limb, where mu is small and the ratio approaches 2. Unnormalised, the product
- * mu0 / (mu0 + mu) is bounded by 1 by construction, and the brightest value
- * this can put on screen is 0.89. Nothing clips at any phase, which matters
- * because the canvas is `flat` and has no tone mapping to catch an overshoot.
- * The cost is a full moon at half the albedo map's value — dimmer at the centre
- * than before, far brighter at the limb.
+ * Two corrections follow the ratio.
  *
- * Only `directDiffuse` is touched, so the ambient earthshine below keeps its
- * own geometry rather than inheriting the sun's phase angle. This assumes the
+ * The first is a gate on the smooth sphere's own normal. Relief comes from a
+ * normal map, so past the terminator some facets still tilt toward the sun even
+ * though the ground around them is in shadow. Near the limb mu is almost zero,
+ * the ratio leaps to 1, and those facets showed as white specks on the night
+ * side. The edge fades out 4.6 degrees past the terminator, about as far as the
+ * moon's tallest peaks really do catch the sun.
+ *
+ * The second is exposure. The bare ratio puts a full moon at half the map's
+ * value, a dull grey. Scaling it up would clip the bright highlands, and the
+ * canvas is `flat` with no tone mapping to catch that, so roll off toward white
+ * instead.
+ *
+ * Specular is dropped: regolith has no gloss at all.
+ *
+ * Only direct light is touched, so the ambient earthshine below keeps its own
+ * geometry rather than inheriting the sun's phase angle. This assumes the
  * scene's one and only direct light is the sun; a second one would need the
  * correction applied per light instead.
  */
 const LUNAR_BRDF = `
 #if NUM_DIR_LIGHTS > 0
 	{
-		float lunarMu0 = max( dot( geometryNormal, directionalLights[ 0 ].direction ), 0.0 );
-		float lunarMu = max( dot( geometryNormal, geometryViewDir ), 0.0 );
+		vec3 sunDir = directionalLights[ 0 ].direction;
+		float mu0 = max( dot( geometryNormal, sunDir ), 0.0 );
+		float mu = max( dot( geometryNormal, geometryViewDir ), 0.0 );
 		// mu0 <= mu0 + mu, so the result is bounded by 1. The epsilon only keeps
 		// the exact silhouette, where both cosines vanish, out of 0 / 0.
-		reflectedLight.directDiffuse /= max( lunarMu0 + lunarMu, 1e-4 );
+		vec3 sunlit = reflectedLight.directDiffuse / max( mu0 + mu, 1e-4 );
+		sunlit *= smoothstep( -0.08, 0.02, dot( normalize( vNormal ), sunDir ) );
+		reflectedLight.directDiffuse = 1.0 - exp( -1.5 * sunlit );
+		reflectedLight.directSpecular = vec3( 0.0 );
 	}
 #endif
 #include <lights_fragment_end>
@@ -213,38 +211,29 @@ function PlainMoon({ sol }: { sol: MoonSolution }) {
   );
 }
 
-function TexturedMoon({ sol, textures }: Props) {
+function TexturedMoon({ sol }: { sol: MoonSolution }) {
   const mesh = useOrientation(sol);
-  const { gl } = useThree();
-
-  const maps = useTexture(
-    {
-      map: textures.color,
-      normalMap: textures.normal,
-      roughnessMap: textures.roughness,
-    },
-    (loaded) => {
-      const anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
-      for (const texture of Object.values(loaded)) {
-        texture.anisotropy = anisotropy;
-      }
-      // Only the albedo carries colour; normal and roughness are data and must
-      // stay linear (three's default).
-      loaded.map.colorSpace = SRGBColorSpace;
-    }
-  );
+  const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
+  const [color, normal] = useLoader(TextureLoader, [
+    TEXTURES.color,
+    TEXTURES.normal,
+  ]);
 
   return (
     <mesh ref={mesh}>
       {/* 128 segments: silhouette error is 3e-4 of the radius, sub-pixel at any
           size this renders. Relief comes from the normal map, not geometry. */}
       <sphereGeometry args={[1, 128, 128]} />
+      {/* The normal map is data and stays linear, which is three's default. */}
       <meshStandardMaterial
-        {...maps}
+        map={color}
+        map-anisotropy={anisotropy}
+        map-colorSpace={SRGBColorSpace}
         metalness={0}
-        normalScale={new Vector2(1, 1)}
+        normalMap={normal}
+        normalMap-anisotropy={anisotropy}
         onBeforeCompile={applyLunarBrdf}
-        roughness={0.9}
+        roughness={1}
       />
     </mesh>
   );
@@ -259,7 +248,7 @@ function hasWebGL(): boolean {
   return context !== null;
 }
 
-export default function MoonScene({ sol, textures }: Props) {
+export default function MoonScene({ sol }: { sol: MoonSolution }) {
   // oxlint-disable-next-line react/hook-use-state -- asked once, never set
   const [supported] = useState(hasWebGL);
   if (!supported) {
@@ -278,7 +267,9 @@ export default function MoonScene({ sol, textures }: Props) {
       camera={{ fov: 35, position: [0, 0, CAMERA_Z] }}
       // `flat` disables ACES tone mapping, which crushes the midtones of a
       // single-light matte surface. Nothing here has any HDR range to map.
-      dpr={[1, 2]}
+      // Three device pixels per CSS pixel on an iPhone. Affordable because a
+      // frame is only drawn when the solution changes.
+      dpr={[1, 3]}
       flat
       // Nothing animates: the light only moves when the solution changes.
       frameloop="demand"
@@ -296,7 +287,7 @@ export default function MoonScene({ sol, textures }: Props) {
       {/* A map that fails to download costs the surface detail, not the page. */}
       <ErrorBoundary fallback={plain}>
         <Suspense fallback={plain}>
-          <TexturedMoon sol={sol} textures={textures} />
+          <TexturedMoon sol={sol} />
         </Suspense>
       </ErrorBoundary>
     </Canvas>

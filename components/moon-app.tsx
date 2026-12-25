@@ -35,12 +35,6 @@ const DAY_MS = 86_400_000;
 /** How long after the last scroll event the sky is considered to have settled. */
 const SETTLE_MS = 140;
 
-const TEXTURES = {
-  color: "/moon/textures/moon_albedo.webp",
-  normal: "/moon/textures/moon_normal.webp",
-  roughness: "/moon/textures/moon_roughness.webp",
-};
-
 // Formatted in the timezone of the place you are viewing from, so the clock is
 // the one you would be reading if you were standing there. That removes the
 // need to print an offset like GMT+10 next to a London view.
@@ -310,7 +304,7 @@ export function MoonApp() {
             so an in-flow canvas pins the row at whatever height it was last
             given and never shrinks again after a rotation. */}
         <div className="absolute inset-0">
-          {ready && <MoonScene sol={sol} textures={TEXTURES} />}
+          {ready && <MoonScene sol={sol} />}
         </div>
 
         {/* Sits over the canvas, which has nothing to click. touch-pan-x with
