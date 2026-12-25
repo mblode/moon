@@ -39,6 +39,8 @@ components/moon-scene.tsx   "use client": the r3f scene
 components/ui/              Blode UI (shadcn registry) button, select, spinner
 lib/astro.ts                all orbital maths -> MoonSolution
 lib/location.ts             where the viewer is, and the city picker
+lib/zones.ts                generated: every IANA timezone's coordinates
+scripts/build-zones.mjs     regenerates lib/zones.ts from tzdata
 scripts/verify-astro.mjs    the checks behind `npm run verify`
 tests/                      Playwright browser tests
 public/textures/            NASA LRO albedo, normal, roughness (WebP)
@@ -67,13 +69,15 @@ output. The field overrides the preset from inside the repo. Verify a config
 change with `vercel build`, which produces `.vercel/output` exactly as the real
 deploy would.
 
-`vercel.json` redirects the retired `moon.blode.co` onto `blode.co/moon`. There is
-deliberately no rule for the zone origin itself — blode.co proxies to it, so a
-redirect there would loop.
+`next.config.ts` redirects the retired `moon.blode.co` onto `blode.co/moon`. Keep
+those rules out of `vercel.json`, whose redirects run first: a bare `/:path*`
+there is what sent `moon.blode.co/moon` to `/moon/moon`. There is deliberately no
+rule for the zone origin itself — blode.co proxies to it, so a redirect there
+would loop.
 
 ## Conventions
 
-- **The phase is computed, never animated.** `src/lib/astro.ts` derives the sun
+- **The phase is computed, never animated.** `lib/astro.ts` derives the sun
   direction and the mesh orientation from real Sun/Moon geometry for a given date
   and observer. Do not replace any of it with a keyframed, mean-cycle or
   texture-swapped approximation; being actually correct for the viewer's time and
@@ -113,14 +117,18 @@ redirect there would loop.
   equator. Anything touching phase naming or orientation needs checking at a
   southern latitude, not just the default; `npm run verify` asserts the London to
   Melbourne flip is between 150 and 180 degrees.
-- **Location comes from the timezone, not from a geocoder.** There is no
-  Nominatim call any more: `Intl` gives a city name with no permission prompt and
-  no third-party request, and geolocation is only requested once the visitor asks
-  for it. A timezone cannot give latitude, which is what flips the crescent, so
-  the city picker is the recovery path and has to stay.
-- **The `<h1>` lives in `index.html`, outside `#root`.** React clears that
-  container on mount, so a heading inside it would not survive hydration. It is
-  off-screen because the visualisation is the title treatment.
+- **Location comes from the timezone, not from a geocoder.** `Intl` gives a zone
+  with no permission prompt and no third-party request, and geolocation is only
+  requested once the visitor asks for it. `lib/zones.ts` turns the zone into
+  coordinates. A name must never appear over another city's sky: that bug showed
+  Melbourne's moon to 411 of 418 timezones. Look zones up by id, never by city
+  name. The picker stays as the way to correct a wrong guess.
+- **The `<h1>` lives in `app/page.tsx`.** It is off-screen because the
+  visualisation is the title treatment.
+- **Nothing in the scene may take down the page.** A failed texture falls back to
+  the plain sphere, missing WebGL shows a line of text, and a restored context
+  asks for a new frame. r3f creates its renderer outside React, so an error
+  boundary cannot catch a missing WebGL.
 - **`TEXTURE_FIX` in `moon-scene.tsx` is calibrated, not guessed.** It encodes
   which selenographic longitude sits at u=0 for this specific map product. If the
   maps are ever replaced, recalibrate it from the image rather than by eye.

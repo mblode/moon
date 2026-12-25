@@ -89,12 +89,13 @@ function rotate(rotation: ReturnType<typeof Rotation_EQJ_EQD>, v: Vec3): Vec3 {
  * Phase names key off the true ecliptic elongation rather than the lit
  * fraction. Lit fraction changes too slowly near the quarters to bracket them:
  * the old `abs(fraction - 0.5) < 0.05` test called a ~3 day span "First
- * Quarter". Six degrees is a little under half a day either side.
+ * Quarter". The elongation grows by up to 14.4 degrees a day, so 7.5 either side is
+ * the smallest window a scrub in whole days cannot step over.
  */
 function nameOf(elongationDeg: number): string {
   // Signed angular distance to the target, in [-180, 180).
   const near = (target: number) =>
-    Math.abs(((((elongationDeg - target) % 360) + 540) % 360) - 180) < 6;
+    Math.abs(((((elongationDeg - target) % 360) + 540) % 360) - 180) < 7.5;
 
   if (near(0)) {
     return "New Moon";

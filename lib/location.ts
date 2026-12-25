@@ -1,3 +1,5 @@
+import { ZONE_ALIASES, ZONES } from "./zones.ts";
+
 export interface Place {
   name: string;
   lat: number;
@@ -34,23 +36,29 @@ export const PLACES: Place[] = [
 /**
  * Best guess at where the visitor is without asking them anything.
  *
- * The timezone gives a city name for free — no permission prompt, no network,
- * and it still works when location is denied. It is only a label, though: if
- * the zone is not one we have coordinates for we keep the name but fall back to
- * Melbourne's coordinates, and the UI has to stay honest that the picture is
- * not yet local.
+ * The timezone names a city for free: no permission prompt, no network, and it
+ * still works when location is denied. The name and the coordinates always come
+ * from the same entry, because latitude flips the crescent: a label over another
+ * city's sky is wrong in a way the visitor cannot see.
+ *
+ * Match on the zone and never on the city name. Names miss accents (Sao_Paulo)
+ * and zones named after a different city (Johannesburg covers Cape Town).
  */
-export function guessPlace(): { place: Place; exact: boolean } {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
-  const city = zone.split("/").pop()?.replaceAll("_", " ") ?? "";
-  const known = PLACES.find((p) => p.name === city);
-  if (known) {
-    return { place: known, exact: true };
+export function guessPlace(browserZone: string): Place {
+  const tz = ZONE_ALIASES[browserZone] ?? browserZone;
+  const listed = PLACES.find((p) => p.tz === tz);
+  if (listed) {
+    return listed;
   }
-  return {
-    place: city ? { ...PLACES[0], name: city, tz: zone } : PLACES[0],
-    exact: false,
-  };
+  const coordinates = ZONES[tz];
+  if (!coordinates) {
+    // UTC and friends name no city, so say plainly whose sky this is.
+    return PLACES[0];
+  }
+  const [lat, lon] = coordinates;
+  const name = tz.split("/").pop()?.replaceAll("_", " ") ?? tz;
+  // Keep the browser's own spelling: it is the one its Intl is sure to accept.
+  return { lat, lon, name, tz: browserZone };
 }
 
 /** Resolve the browser's geolocation. Rejects rather than hanging. */

@@ -50,14 +50,13 @@ export interface ScrubberHandle {
   endDrag: () => void;
 }
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const dayNum = new Intl.DateTimeFormat(undefined, { day: "numeric" });
-
 interface Props {
   offsetDays: number;
   onOffsetChange: (days: number) => void;
   baseMs: number | null;
   handleRef?: React.Ref<ScrubberHandle>;
+  /** Where the viewer is, so the ruler names the same day as the readout. */
+  timeZone?: string;
 }
 
 export function TimeScrubber({
@@ -65,6 +64,7 @@ export function TimeScrubber({
   onOffsetChange,
   baseMs,
   handleRef,
+  timeZone,
 }: Props) {
   const track = useRef<HTMLDivElement>(null);
   // True while the sky is streaming positions in. The follow effect below has
@@ -311,6 +311,14 @@ export function TimeScrubber({
     };
   }, [scrollToDay, stopAnimation]);
 
+  const weekday = new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    weekday: "short",
+  });
+  const dayNum = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    timeZone,
+  });
   const labels = [];
   for (let d = labelRange.from; d <= labelRange.to; d += 1) {
     if (d < -RANGE_DAYS || d > RANGE_DAYS) {
@@ -357,6 +365,8 @@ export function TimeScrubber({
                 weekday: "long",
                 day: "numeric",
                 month: "long",
+                timeZone,
+                year: "numeric",
               }).format(new Date(baseMs + offsetDays * 86_400_000))
         }
         className="scrubber h-11 w-full cursor-grab overflow-x-auto overscroll-x-contain active:cursor-grabbing"

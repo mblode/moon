@@ -2,7 +2,7 @@
 
 import { useTexture } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
-import { Suspense, useLayoutEffect, useRef } from "react";
+import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import {
   type DirectionalLight,
   Matrix4,
@@ -13,6 +13,7 @@ import {
   Vector3,
 } from "three";
 
+import { ErrorBoundary } from "@/components/error-boundary";
 import type { MoonSolution } from "@/lib/astro";
 
 export interface MoonTextures {
@@ -249,7 +250,26 @@ function TexturedMoon({ sol, textures }: Props) {
   );
 }
 
+/** r3f creates the renderer outside React, so a missing WebGL never reaches an
+    error boundary: the stage just stays empty. Ask before mounting instead. */
+function hasWebGL(): boolean {
+  const context = document.createElement("canvas").getContext("webgl2");
+  // Browsers cap live contexts, so hand the probe's straight back.
+  context?.getExtension("WEBGL_lose_context")?.loseContext();
+  return context !== null;
+}
+
 export default function MoonScene({ sol, textures }: Props) {
+  // oxlint-disable-next-line react/hook-use-state -- asked once, never set
+  const [supported] = useState(hasWebGL);
+  if (!supported) {
+    return (
+      <p className="px-gutter text-muted-foreground grid h-full place-items-center text-center">
+        The 3D view needs WebGL, which this browser has turned off.
+      </p>
+    );
+  }
+  const plain = <PlainMoon sol={sol} />;
   return (
     <Canvas
       // 5.5 units back at 35 degrees leaves the disk clear of the console on a
@@ -263,12 +283,22 @@ export default function MoonScene({ sol, textures }: Props) {
       // Nothing animates: the light only moves when the solution changes.
       frameloop="demand"
       gl={{ alpha: true, antialias: true }}
+      // Phones drop the context of a backgrounded tab. three rebuilds itself when
+      // it returns, but on demand nothing would ever ask for that first frame.
+      onCreated={({ gl, invalidate }) => {
+        gl.domElement.addEventListener("webglcontextrestored", () =>
+          invalidate()
+        );
+      }}
     >
       <FitCamera />
       <Lighting sol={sol} />
-      <Suspense fallback={<PlainMoon sol={sol} />}>
-        <TexturedMoon sol={sol} textures={textures} />
-      </Suspense>
+      {/* A map that fails to download costs the surface detail, not the page. */}
+      <ErrorBoundary fallback={plain}>
+        <Suspense fallback={plain}>
+          <TexturedMoon sol={sol} textures={textures} />
+        </Suspense>
+      </ErrorBoundary>
     </Canvas>
   );
 }

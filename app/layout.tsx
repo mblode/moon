@@ -1,8 +1,18 @@
-import { Agentation } from "agentation";
 import type { Metadata, Viewport } from "next";
+import dynamic from "next/dynamic";
 import { Geist_Mono, Inter } from "next/font/google";
 
 import "./globals.css";
+
+// Behind the condition so the bundler drops it: a static import shipped 87 KB
+// of dev toolbar to every visitor, even though it never rendered.
+const DevToolbar =
+  process.env.NODE_ENV === "development"
+    ? dynamic(async () => {
+        const { Agentation } = await import("agentation");
+        return Agentation;
+      })
+    : null;
 
 const inter = Inter({
   display: "swap",
@@ -22,7 +32,7 @@ const SITE_URL = "https://blode.co/moon";
 // characters, past the point Google truncates it.
 const TITLE = "Moon phase tonight: a 3D simulator for your location";
 const DESCRIPTION =
-  "See tonight’s moon phase, illumination and orientation in 3D for your exact location, then scrub fifteen days forward or back. Free, no sign-up.";
+  "See tonight’s moon phase, illumination and orientation in 3D for your exact location, then scrub up to two years either way. Free, no sign-up.";
 const SOCIAL_DESCRIPTION =
   "The moon as it looks right now, from where you are standing. The phase isn’t animated, it’s computed from real orbital positions.";
 
@@ -70,16 +80,16 @@ export const metadata: Metadata = {
     title: TITLE,
     description: SOCIAL_DESCRIPTION,
   },
-  // Paths without `/moon`: `metadataBase` already carries the zone, and Next
-  // joins rather than replaces, so spelling the prefix here would double it.
+  // Spelled with `/moon`: Next leaves icon URLs exactly as written, so without it
+  // they resolve to blode.co's own icons rather than these.
   // File conventions also pick up favicon.ico / icon0.svg / icon1.png /
   // apple-icon.png from `app/`; this keeps the link tags explicit.
   icons: {
     icon: [
-      { url: "/icon0.svg", type: "image/svg+xml" },
-      { url: "/icon1.png", sizes: "96x96", type: "image/png" },
+      { url: "/moon/icon0.svg", type: "image/svg+xml" },
+      { url: "/moon/icon1.png", sizes: "96x96", type: "image/png" },
     ],
-    apple: "/apple-icon.png",
+    apple: "/moon/apple-icon.png",
   },
   appleWebApp: {
     title: "Moon",
@@ -100,7 +110,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         {children}
-        {process.env.NODE_ENV === "development" && <Agentation />}
+        {DevToolbar && <DevToolbar />}
       </body>
     </html>
   );
