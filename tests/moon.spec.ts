@@ -17,6 +17,8 @@ const moonIsLit = (page: Page) =>
     .poll(() => canvasBrightness(page), { timeout: 20_000 })
     .toBeGreaterThan(8);
 
+const time = (page: Page) => page.getByRole("slider");
+
 const place = (page: Page) => page.getByRole("combobox");
 
 async function choose(page: Page, name: string) {
@@ -39,7 +41,7 @@ test.describe("in Los Angeles", () => {
     await open(page);
     await expect(place(page)).toHaveText("Los Angeles");
     // Melbourne has it 5 degrees up at this moment.
-    await expect(page.getByText("below the horizon")).toBeVisible();
+    await expect(page.getByText(/^rises 7:00\spm$/u)).toBeVisible();
   });
 });
 
@@ -102,9 +104,9 @@ test.describe("browsing New York from Auckland", () => {
   test("ruler and readout name the same day", async ({ page }) => {
     await open(page);
     await choose(page, "New York");
-    await page.getByRole("slider").press("ArrowRight");
+    await time(page).press("ArrowRight");
     await expect(page.getByText(/^Sat,? 26 Dec/u)).toBeVisible();
-    await expect(page.getByRole("slider")).toHaveAttribute(
+    await expect(time(page)).toHaveAttribute(
       "aria-valuetext",
       "Saturday 26 December 2026"
     );
@@ -114,7 +116,7 @@ test.describe("browsing New York from Auckland", () => {
 test("names the year once it is a different one", async ({ page }) => {
   await open(page);
   await expect(page.getByText(/25 Dec,/u)).toBeVisible();
-  await page.getByRole("slider").press("PageUp");
+  await time(page).press("PageUp");
   await expect(page.getByText(/1 Jan 2027/u)).toBeVisible();
 });
 
@@ -143,7 +145,7 @@ test.describe("at a fixed size", () => {
     await page.goto("/moon");
     await expect(page.getByText(/Waning Crescent.*30% lit/u)).toBeVisible();
     await settledBrightness(page);
-    const nearDarkLimb = { height: 260, width: 260, x: 1500, y: 920 };
+    const nearDarkLimb = { bottom: 0.81, left: 0.47, right: 1.02, top: 0.26 };
     expect(await litPixels(page, nearDarkLimb)).toBe(0);
   });
 });
@@ -163,3 +165,139 @@ test("downloads each surface map once", async ({ page }) => {
     "/moon/textures/moon-normal-v2.webp",
   ]);
 });
+
+test("a long sideways scroll lands where it was sent", async ({
+  isMobile,
+  page,
+}) => {
+  await open(page);
+  if (isMobile) {
+    // Playwright has no wheel on mobile WebKit.
+    await page
+      .getByTestId("scrubber")
+      .evaluate((scroller) => scroller.scrollBy(3000, 0));
+  } else {
+    await page.mouse.move(300, 200);
+    await page.mouse.wheel(3000, 0);
+  }
+  // 3000px at 56px a day.
+  await expect(time(page)).toHaveValue(/^5[345]$/u);
+  await page.waitForTimeout(500);
+  await expect(time(page)).toHaveValue(/^5[345]$/u);
+});
+
+test("keys step through time and stop at the ends", async ({ page }) => {
+  await open(page);
+  for (let i = 0; i < 20; i += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one key after another
+    await time(page).press("PageDown");
+  }
+  await expect(time(page)).toHaveValue("-140");
+  await time(page).fill("-730");
+  await time(page).press("PageDown");
+  await expect(time(page)).toHaveValue("-730");
+  await page.waitForTimeout(300);
+  await expect(time(page)).toHaveValue("-730");
+  await time(page).press("Home");
+  await expect(time(page)).toHaveValue("0");
+});
+
+test("back to now appears once you have moved, and returns", async ({
+  page,
+}) => {
+  await open(page);
+  const back = page.getByRole("button", { name: "Back to now" });
+  await expect(back).toBeHidden();
+  await time(page).press("PageUp");
+  await back.click();
+  await expect(time(page)).toHaveValue("0");
+  await expect(back).toBeHidden();
+  await expect(page.getByText(READOUT)).toBeVisible();
+});
+
+test("a mouse can drag the moon", async ({ isMobile, page }) => {
+  test.skip(isMobile, "phones scroll it natively");
+  await open(page);
+  await page.mouse.move(500, 200);
+  await page.mouse.down();
+  await page.mouse.move(400, 202, { steps: 5 });
+  await page.mouse.move(332, 204, { steps: 5 });
+  await page.mouse.up();
+  await expect(time(page)).toHaveValue("3");
+});
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+  test.skip(({ browserName }) => browserName !== "chromium", "needs CDP");
+
+  test("a held finger holds the moon still", async ({ page }) => {
+    await open(page);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchEnd" | "touchMove" | "touchStart", x?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        touchPoints: x === undefined ? [] : [{ x, y: 200 }],
+        type,
+      });
+    const position = () =>
+      page.getByTestId("scrubber").evaluate((el) => el.scrollLeft);
+    await touch("touchStart", 300);
+    for (let x = 290; x >= 200; x -= 10) {
+      // oxlint-disable-next-line no-await-in-loop -- a finger moves in order
+      await touch("touchMove", x);
+    }
+    await page.waitForTimeout(200);
+    const held = await position();
+    await page.waitForTimeout(600);
+    expect(await position()).toBe(held);
+    await touch("touchEnd");
+    // Let go between two days, and it settles on one.
+    await expect.poll(async () => (await position()) % 56).toBe(0);
+  });
+});
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 664],
+  [667, 375],
+  [844, 390],
+  [1280, 800],
+  [1920, 1080],
+]) {
+  test.describe(`at ${width}x${height}`, () => {
+    test.use({ viewport: { height, width } });
+
+    test("everything fits and nothing overlaps", async ({ page }) => {
+      await open(page);
+      await time(page).press("PageUp");
+      const box = async (name: string) => {
+        const found = await page.locator(name).first().boundingBox();
+        if (!found) {
+          throw new Error(`${name} is not on screen`);
+        }
+        return found;
+      };
+      const [moon, ruler, picker, phase] = await Promise.all([
+        box("canvas"),
+        box(".ruler"),
+        box("[role=combobox]"),
+        box("section p"),
+      ]);
+      for (const part of [moon, ruler, picker, phase]) {
+        expect(part.x).toBeGreaterThanOrEqual(0);
+        expect(part.y).toBeGreaterThanOrEqual(0);
+        expect(part.x + part.width).toBeLessThanOrEqual(width);
+        expect(part.y + part.height).toBeLessThanOrEqual(height);
+      }
+      const beside = moon.x + moon.width <= Math.min(ruler.x, picker.x);
+      const above = moon.y + moon.height <= phase.y;
+      expect(beside || above).toBe(true);
+      // One line of text, even for the longest phase name.
+      expect(phase.height).toBeLessThan(40);
+      expect(picker.height).toBeGreaterThanOrEqual(44);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow).toBe(0);
+    });
+  });
+}

@@ -1,11 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 
+/** From the moon's centre, in radii, so it holds wherever the layout puts it. */
 interface Region {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
 }
+
+/** The disk's share of the canvas's shorter side: DISK_FILL in moon-scene.tsx. */
+const DISK_FILL = 0.8;
 
 /** Red channel of the canvas, in device pixels. Red stands in for brightness:
     the moon is close to grey. */
@@ -15,7 +19,7 @@ async function measure(page: Page, region?: Region) {
     style: "body * { visibility: hidden } canvas { visibility: visible }",
   });
   return page.evaluate(
-    async ({ area, src }) => {
+    async ({ area, fill, src }) => {
       const image = new Image();
       image.src = src;
       await image.decode();
@@ -27,13 +31,17 @@ async function measure(page: Page, region?: Region) {
         throw new Error("no 2d context");
       }
       context.drawImage(image, 0, 0);
-      const { height, width, x, y } = area ?? {
-        height: image.height,
-        width: image.width,
-        x: 0,
-        y: 0,
-      };
-      const { data } = context.getImageData(x, y, width, height);
+      const { height, width } = image;
+      const radius = (Math.min(width, height) * fill) / 2;
+      const [x, y, w, h] = area
+        ? [
+            width / 2 + area.left * radius,
+            height / 2 + area.top * radius,
+            (area.right - area.left) * radius,
+            (area.bottom - area.top) * radius,
+          ].map(Math.round)
+        : [0, 0, width, height];
+      const { data } = context.getImageData(x, y, w, h);
       let lit = 0;
       let sum = 0;
       for (let i = 0; i < data.length; i += 4) {
@@ -42,7 +50,11 @@ async function measure(page: Page, region?: Region) {
       }
       return { brightness: sum / (data.length / 4), lit };
     },
-    { area: region, src: `data:image/png;base64,${png.toString("base64")}` }
+    {
+      area: region,
+      fill: DISK_FILL,
+      src: `data:image/png;base64,${png.toString("base64")}`,
+    }
   );
 }
 

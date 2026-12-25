@@ -34,7 +34,8 @@ Vercel preview.
 app/layout.tsx              Inter + Geist Mono via next/font/google, all metadata, Agentation
 app/page.tsx                server component: h1, prose, footer, JSON-LD
 app/globals.css             Tailwind v4 theme + the few non-utility rules
-components/moon-app.tsx     "use client": state, console, readouts
+components/moon-app.tsx     "use client": state, layout, readouts
+components/time-scrubber.tsx  the scroll surface, and the ruler that follows it
 components/moon-scene.tsx   "use client": the r3f scene
 components/ui/              Blode UI (shadcn registry) button, select, spinner
 lib/astro.ts                all orbital maths -> MoonSolution
@@ -123,6 +124,19 @@ would loop.
   coordinates. A name must never appear over another city's sky: that bug showed
   Melbourne's moon to 411 of 418 timezones. Look zones up by id, never by city
   name. The picker stays as the way to correct a wrong guess.
+- **One scroller owns time.** `TimeScrubber` is a transparent native scroller over
+  the moon and readout with a permanent snap point for each of its 1,461 days; the
+  ruler is only drawn from its position. It used to be two scrollers mirrored with
+  timers, and snap points only near the needle, which made long scrolls bounce
+  back and the moon move under a held finger. Do not add a second scroller, a
+  settle timer or windowed snap points. The accessible control is the invisible
+  `<input type="range">` on the ruler.
+- **One layout, sized in `svh`.** The first screen is a normal block, so prose
+  follows it and Safari's toolbar cannot resize the moon. The only variant is
+  `short`, a phone on its side. The disk fills 80 percent of the shorter side of
+  its own box, so moving the box is how you move the moon.
+- **Keep the screen this small.** Phase, date, ruler, city, where to look. The
+  owner asked for as simple as possible, no simpler.
 - **The `<h1>` lives in `app/page.tsx`.** It is off-screen because the
   visualisation is the title treatment.
 - **Nothing in the scene may take down the page.** A failed texture falls back to

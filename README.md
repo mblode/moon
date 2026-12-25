@@ -9,7 +9,7 @@ Pick your city, read the phase and illumination, and watch the crescent lean the
 </div>
 
 <p align="center">
-  <img alt="Tonight's waning crescent rendered in 3D, with the phase, distance and time scrubber below" src=".github/assets/screenshot.jpg" width="800" />
+  <img alt="Tonight's waning crescent rendered in 3D, with the phase, date and time scrubber below" src=".github/assets/screenshot.jpg" width="800" />
 </p>
 
 ## Demo
@@ -24,9 +24,9 @@ A physically lit moon, mapped with NASA Lunar Reconnaissance Orbiter surface dat
 
 ## What you can do
 
-- **Read the phase:** phase name, lit fraction, and distance in kilometres for the moment you are looking at.
-- **Find it in the sky:** a compass bearing and altitude, or a note that it is below the horizon.
-- **Travel in time:** scrub forwards and back a whole day per step, and watch the terminator sweep across real craters.
+- **Read the phase:** phase name and lit fraction for the moment you are looking at.
+- **Find it in the sky:** a compass bearing and altitude, or when it next rises.
+- **Travel in time:** swipe the moon to move a whole day per step, and watch the terminator sweep across real craters.
 - **Set where you are viewing from:** a city list, or "Use my location" for your exact latitude.
 
 ## How it is built
