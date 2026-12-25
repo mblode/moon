@@ -1,7 +1,9 @@
 import Image from "next/image";
+import { preload } from "react-dom";
 
 import { MoonApp } from "@/components/moon-app";
 import { ZoneBreadcrumb } from "@/components/zone-breadcrumb";
+import { TEXTURES } from "@/lib/textures";
 import avatar from "@/public/avatar-sm.png";
 
 const HEADING =
@@ -98,6 +100,11 @@ const JSON_LD = {
 };
 
 export default function Page() {
+  // Otherwise the maps wait for the three.js chunk to arrive and run. The
+  // crossOrigin has to match TextureLoader's, or each file downloads twice.
+  for (const url of Object.values(TEXTURES)) {
+    preload(url, { as: "image", crossOrigin: "anonymous" });
+  }
   return (
     <>
       {/* Static object literal, no user input. See oxlint.config.ts. */}
@@ -161,7 +168,7 @@ export default function Page() {
 
         <h2 className={HEADING}>Where the surface comes from</h2>
         <p className="mb-4 text-pretty">
-          Colour, relief and roughness maps from NASA’s{" "}
+          Colour and elevation maps from NASA’s{" "}
           <a
             className="underline underline-offset-[3px]"
             href="https://lunar.gsfc.nasa.gov/"

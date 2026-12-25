@@ -39,7 +39,7 @@ A physically lit moon, mapped with NASA Lunar Reconnaissance Orbiter surface dat
 ## Notes
 
 - Requires WebGL and a browser with JavaScript enabled.
-- Surface relief is a NASA LRO normal map (albedo, normal, and roughness, 2048x1024 WebP).
+- Surface colour and relief are baked from NASA's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) by `scripts/build-textures.mjs`.
 - Your city is guessed from the browser timezone, so nothing is requested on load and no geolocation prompt appears until you ask for it.
 
 ## License

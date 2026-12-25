@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { canvasBrightness } from "./helpers";
+import { canvasBrightness, litPixels, settledBrightness } from "./helpers";
 
 // A 95 percent lit moon, so a black canvas is unmistakably a failure.
 const GIBBOUS = new Date("2026-12-25T20:25:00Z");
@@ -67,10 +67,7 @@ test("draws again after the browser drops the WebGL context", async ({
   page,
 }) => {
   await open(page);
-  await moonIsLit(page);
-  // Let the maps finish, so before and after compare the same surface.
-  await page.waitForLoadState("networkidle");
-  const before = await canvasBrightness(page);
+  const before = await settledBrightness(page);
   await page.evaluate(() => {
     const canvas = document.querySelector("canvas");
     const extension = canvas
@@ -134,4 +131,35 @@ test("links its own icons", async ({ page, request }) => {
     hrefs.map((href) => request.get(href ?? ""))
   );
   expect(responses.every((response) => response.ok())).toBe(true);
+});
+
+test.describe("at a fixed size", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { height: 800, width: 1280 } });
+
+  test("keeps the night side dark", async ({ page }) => {
+    // Facets past the terminator lit up near the limb of this 30% crescent: 435
+    // pixels of them with the old maps, 25 with these if the gate is removed.
+    await page.clock.setFixedTime(new Date("2027-01-01T20:26:00Z"));
+    await page.goto("/moon");
+    await expect(page.getByText(/Waning Crescent.*30% lit/u)).toBeVisible();
+    await settledBrightness(page);
+    const nearDarkLimb = { height: 260, width: 260, x: 1500, y: 920 };
+    expect(await litPixels(page, nearDarkLimb)).toBe(0);
+  });
+});
+
+test("downloads each surface map once", async ({ page }) => {
+  const maps: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/textures/")) {
+      maps.push(new URL(request.url()).pathname);
+    }
+  });
+  await open(page);
+  await moonIsLit(page);
+  await page.waitForLoadState("networkidle");
+  expect(maps.toSorted()).toEqual([
+    "/moon/textures/moon-color-v2.webp",
+    "/moon/textures/moon-normal-v2.webp",
+  ]);
 });

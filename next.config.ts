@@ -49,10 +49,10 @@ const nextConfig: NextConfig = {
   },
 
   redirects() {
-    // The vanity host stays attached to this Vercel project, so the 301 onto
-    // the canonical blode.co zone path has to happen here. Nothing in
-    // blode-co's own config can do it: a request to moon.blode.co never
-    // reaches that app.
+    // Sends the vanity host to the canonical blode.co zone path. These rules
+    // only run while moon.blode.co is attached to this Vercel project. In
+    // December 2026 it was attached to blode-co, whose own redirect answers
+    // instead; check there first if that host misbehaves.
     //
     // This was the largest canonicalisation gap in the fleet. Search Console
     // has moon.blode.co/ on 215 impressions over three months, the second
@@ -64,7 +64,7 @@ const nextConfig: NextConfig = {
     // Search Console reports as a Redirect error.
     //
     // Keep these out of vercel.json: its redirects run first, and a bare
-    // `/:path*` there is what sent moon.blode.co/moon to /moon/moon.
+    // `/:path*` there would override the order above.
     //
     // No loop on the live zone: blode.co/moon proxies to moon.zone.blode.co,
     // whose host does not match these rules.

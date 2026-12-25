@@ -2,7 +2,7 @@
 
 Real-time 3D lunar visualisation at <https://blode.co/moon>. Next.js 16 App
 Router, React 19, Tailwind v4 with Blode UI, Three.js via `@react-three/fiber`
-and `drei`, orbital maths from `astronomy-engine`. No backend. `npm run verify`
+orbital maths from `astronomy-engine`. No backend. `npm run verify`
 cross-checks the orbital maths against independent astronomy, and Playwright
 covers what only a browser can show.
 
@@ -43,7 +43,8 @@ lib/zones.ts                generated: every IANA timezone's coordinates
 scripts/build-zones.mjs     regenerates lib/zones.ts from tzdata
 scripts/verify-astro.mjs    the checks behind `npm run verify`
 tests/                      Playwright browser tests
-public/textures/            NASA LRO albedo, normal, roughness (WebP)
+public/textures/            NASA colour and normal maps, baked (WebP)
+scripts/build-textures.mjs  bakes them from NASA's source TIFFs
 ```
 
 There is no `src/`, per the scaffold convention; `@/*` resolves from the repo
@@ -59,7 +60,7 @@ the dev server serves the app at `localhost:3000/moon`, not at `/`.
 
 Asset paths in **JSX** are basePath-rewritten by `next/image` and `next/font`,
 but a raw string handed to a loader is not: the texture URLs in
-`components/moon-app.tsx` include the `/moon` prefix by hand because
+`lib/textures.ts` include the `/moon` prefix by hand because
 `TextureLoader` never sees Next's rewriting.
 
 `vercel.json` also pins `"framework": "nextjs"`. That is load-bearing, not
@@ -69,9 +70,10 @@ output. The field overrides the preset from inside the repo. Verify a config
 change with `vercel build`, which produces `.vercel/output` exactly as the real
 deploy would.
 
-`next.config.ts` redirects the retired `moon.blode.co` onto `blode.co/moon`. Keep
-those rules out of `vercel.json`, whose redirects run first: a bare `/:path*`
-there is what sent `moon.blode.co/moon` to `/moon/moon`. There is deliberately no
+`next.config.ts` can redirect the retired `moon.blode.co` onto `blode.co/moon`,
+but only while that domain is attached to this Vercel project. In December 2026
+it was attached to `blode-co`, so that project's redirect is the live one. Keep
+these rules out of `vercel.json`, whose redirects run first. There is deliberately no
 rule for the zone origin itself — blode.co proxies to it, so a redirect there
 would loop.
 
@@ -105,12 +107,10 @@ would loop.
   `onBeforeCompile`. It is what makes a full moon render as a flat bright disk
   instead of a shaded ball — with plain Lambert the limb falls to black, because
   at full phase `N.L` is just the cosine of the angle from disk centre.
-  Reverting to a stock material to "simplify" re-introduces that. The term is
-  deliberately left un-normalised: doubling it to hold centre brightness would
-  clip the 13.6 percent of albedo-map pixels above 0.5 linear to white at the
-  sunward limb, and the canvas is `flat` with no tone mapping to catch it.
-  Measured on a 2026-08-28 full moon, limb-to-centre brightness went from 0.885
-  to 1.215. The patch reads `directionalLights[0]`, so it assumes the sun stays
+  Reverting to a stock material to "simplify" re-introduces that. Exposure
+  rolls off toward white after the ratio rather than scaling it, because the
+  canvas is `flat` with no tone mapping to catch clipped highlands. A gate on the
+  smooth sphere's normal keeps facets past the terminator dark. The patch reads `directionalLights[0]`, so it assumes the sun stays
   the scene's only direct light.
 - **Southern-hemisphere orientation is real behaviour, not a detail.** It falls
   out of the zenith-up frame above, so a crescent leans the right way below the
@@ -132,14 +132,14 @@ would loop.
 - **`TEXTURE_FIX` in `moon-scene.tsx` is calibrated, not guessed.** It encodes
   which selenographic longitude sits at u=0 for this specific map product. If the
   maps are ever replaced, recalibrate it from the image rather than by eye.
-- Textures are ~1.9 MB of WebP. Adding more, or dropping in an uncompressed map,
-  is the most likely way to regress load time on this page. The three files in
-  `public/textures/` are `moon_albedo.webp` (LRO surface albedo),
-  `moon_normal.webp` (normal map), and `moon_roughness.webp` (roughness), each
-  2048x1024.
+- **Textures are baked, not edited.** `scripts/build-textures.mjs` makes both
+  4096x2048 maps, 2.2 MB together, from NASA's CGI Moon Kit. Slopes are real, so
+  `normalScale` stays at 1. `/textures/*` is cached for a year, so a changed map
+  needs a new name. `app/page.tsx` preloads both. Adding more is the most likely
+  way to regress load time on this page. `moon_*.webp` are the old maps, kept
+  briefly for visitors with an open tab.
 - **There is deliberately no displacement map.** Relief comes from the normal map.
-  The only LOLA raster to hand was a colour hillshade, which has a fixed sun angle
-  baked into it and is not a height field.
+  Ordinary limb relief, a kilometre or two, is about a pixel at this size.
 - **Testing in a background tab shows a black canvas.** Chrome suspends
   `requestAnimationFrame` in hidden tabs, so WebGL never draws while the DOM keeps
   updating. Foreground the window before concluding the scene is broken.
