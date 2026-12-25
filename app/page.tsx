@@ -16,7 +16,7 @@ const JSON_LD = {
       about: { "@id": "https://blode.co/moon/#app" },
       breadcrumb: { "@id": "https://blode.co/moon/#breadcrumb" },
       description:
-        "An interactive 3D model of the Moon that computes tonight's phase, illumination and orientation for your latitude and longitude, with a thirty day time-travel slider.",
+        "An interactive 3D model of the Moon that computes tonight's phase, illumination and orientation for your latitude and longitude, with a time-travel slider covering two years either way.",
       inLanguage: "en",
       isPartOf: { "@id": "https://blode.co/#website" },
       name: "3D Moon Phase Simulator",
@@ -67,11 +67,11 @@ const JSON_LD = {
         url: "https://blode.co/moon",
       },
       description:
-        "An interactive 3D model of the Moon that computes tonight's phase, illumination and orientation for your latitude and longitude, with a thirty day time-travel slider.",
+        "An interactive 3D model of the Moon that computes tonight's phase, illumination and orientation for your latitude and longitude, with a time-travel slider covering two years either way.",
       featureList: [
         "Real-time lunar phase from your latitude and longitude",
         "Hemisphere-correct crescent orientation",
-        "Time travel across thirty days",
+        "Time travel up to two years either way",
         "NASA Lunar Reconnaissance Orbiter surface maps",
         "Physically lit, tidally locked sphere",
       ],

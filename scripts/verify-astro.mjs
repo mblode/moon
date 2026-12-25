@@ -19,6 +19,8 @@ import {
 } from "astronomy-engine";
 
 import { geocentricSubEarth, solveMoon } from "../lib/astro.ts";
+import { guessPlace, PLACES } from "../lib/location.ts";
+import { ZONE_ALIASES, ZONES } from "../lib/zones.ts";
 
 const DEG = Math.PI / 180;
 const HOURS = Math.PI / 12;
@@ -315,8 +317,72 @@ console.log("\n8. Known 2026 phase events");
   }
 }
 
+console.log("\n9. A scrub in whole days never steps over a principal phase");
+{
+  const PRINCIPAL = ["New Moon", "First Quarter", "Full Moon", "Last Quarter"];
+  let missed = 0;
+  let total = 0;
+  let example = "";
+  let previous = null;
+  // Four hours of the day, since the step can land anywhere in the window.
+  for (const hour of [0, 6, 12, 18]) {
+    previous = null;
+    for (let day = 0; day < 1461; day += 1) {
+      const date = new Date(Date.UTC(2025, 0, 1 + day, hour));
+      const sol = solveMoon({ date, lat: 51.5074, lon: -0.1278 });
+      const quadrant = Math.floor(sol.elongationDeg / 90);
+      if (previous && previous.quadrant !== quadrant) {
+        total += 1;
+        const name = PRINCIPAL[quadrant];
+        if (previous.name !== name && sol.phaseName !== name) {
+          missed += 1;
+          example ||= `${date.toISOString().slice(0, 16)} skipped "${name}"`;
+        }
+      }
+      previous = { name: sol.phaseName, quadrant };
+    }
+  }
+  check(`${missed} of ${total} events skipped`, missed === 0, example);
+}
+
+console.log("\n10. Every timezone shows its own city's sky");
+{
+  const zones = Intl.supportedValuesOf("timeZone");
+  const wrong = zones.filter((zone) => {
+    const place = guessPlace(zone);
+    const tz = ZONE_ALIASES[zone] ?? zone;
+    const [lat, lon] = ZONES[tz] ?? [];
+    const listed = PLACES.find((p) => p.tz === tz);
+    return listed
+      ? place !== listed
+      : place.lat !== lat || place.lon !== lon || place.tz !== zone;
+  });
+  check(
+    `${zones.length - wrong.length} of ${zones.length} zones resolve`,
+    wrong.length === 0,
+    wrong.slice(0, 5).join(", ")
+  );
+  // A few known by hand, so the table cannot be wrong in the same way twice.
+  for (const [zone, name, lat, lon] of [
+    ["America/Los_Angeles", "Los Angeles", 34, -118],
+    ["Europe/Paris", "Paris", 49, 2],
+    ["Asia/Calcutta", "Kolkata", 23, 88],
+    ["Africa/Johannesburg", "Cape Town", -34, 18],
+    ["America/Sao_Paulo", "São Paulo", -24, -47],
+    ["UTC", "Melbourne", -38, 145],
+  ]) {
+    const place = guessPlace(zone);
+    check(
+      `${zone} -> ${place.name}`,
+      place.name === name &&
+        Math.abs(place.lat - lat) < 1 &&
+        Math.abs(place.lon - lon) < 1
+    );
+  }
+}
+
 console.log(
   failures === 0 ? "\nAll checks passed.\n" : `\n${failures} check(s) FAILED.\n`
 );
-// Any throw from solveMoon crashes the run, which is check 9: no exceptions.
+// Any throw from solveMoon crashes the run, which is the last check: no exceptions.
 process.exit(failures === 0 ? 0 : 1);

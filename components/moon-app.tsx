@@ -44,7 +44,7 @@ const TEXTURES = {
 // Formatted in the timezone of the place you are viewing from, so the clock is
 // the one you would be reading if you were standing there. That removes the
 // need to print an offset like GMT+10 next to a London view.
-const dateTimeIn = (tz?: string) =>
+const dateTimeIn = (tz: string | undefined, withYear: boolean) =>
   new Intl.DateTimeFormat(undefined, {
     weekday: "short",
     day: "numeric",
@@ -52,7 +52,10 @@ const dateTimeIn = (tz?: string) =>
     hour: "numeric",
     minute: "2-digit",
     timeZone: tz,
+    year: withYear ? "numeric" : undefined,
   });
+const yearIn = (date: Date, tz?: string) =>
+  date.toLocaleDateString("en", { timeZone: tz, year: "numeric" });
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
 const COMPASS = [
@@ -84,16 +87,12 @@ export function MoonApp() {
   // timezone read on the server would not match the client anyway. Both resolve
   // after hydration; Melbourne is the deterministic default until then.
   const [nowMs, setNowMs] = useState<number | null>(null);
-  const [origin, setOrigin] = useState<{ place: Place; exact: boolean }>({
-    place: PLACES[0],
-    exact: false,
-  });
-  const { place } = origin;
+  const [place, setPlace] = useState<Place>(PLACES[0]);
   const [offsetDays, setOffsetDays] = useState(0);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- the timezone only exists on the client
-    setOrigin(guessPlace());
+    setPlace(guessPlace(Intl.DateTimeFormat().resolvedOptions().timeZone));
     // "Now" has to keep moving, or the page silently drifts from the sky.
     let timer: number;
     const tick = () => {
@@ -116,7 +115,7 @@ export function MoonApp() {
     try {
       const { lat, lon } = await locate();
       if (choice === choiceRef.current) {
-        setOrigin({ place: { name: "Your location", lat, lon }, exact: true });
+        setPlace({ lat, lon, name: "Your location" });
       }
     } catch {
       if (explicit && choice === choiceRef.current) {
@@ -266,7 +265,10 @@ export function MoonApp() {
   const ready = nowMs !== null;
   const atNow = offsetDays === 0;
   const lit = litLabel(sol.illumFraction, sol.phaseName);
-  const dateTime = dateTimeIn(place.tz);
+  // The range runs two years either way, so name the year once it is not this one.
+  const otherYear =
+    yearIn(date, place.tz) !== yearIn(new Date(nowMs ?? 0), place.tz);
+  const dateTime = dateTimeIn(place.tz, otherYear);
   // Answers "can I see it, and where do I look" without a bare number to decode.
   const whereToLook =
     sol.altitudeDeg <= 0
@@ -391,6 +393,7 @@ export function MoonApp() {
           key="scrubber"
           offsetDays={offsetDays}
           onOffsetChange={setOffsetDays}
+          timeZone={place.tz}
         />
 
         <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-sm">
@@ -405,7 +408,7 @@ export function MoonApp() {
               if (found) {
                 choiceRef.current += 1;
                 setLocationError(false);
-                setOrigin({ place: found, exact: true });
+                setPlace(found);
               }
             }}
             value={PLACES.some((p) => p.name === place.name) ? place.name : ""}

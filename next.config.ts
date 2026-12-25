@@ -8,8 +8,8 @@ const isDev = process.env.NODE_ENV === "development";
 // CSP headers on one response are intersected by the browser rather than
 // overridden. So this zone owns its response headers.
 //
-// Every origin this page touches is first-party: fonts are next/font/local,
-// the textures are in public/, and there is no analytics of any kind here.
+// Every origin this page touches is first-party: fonts are self-hosted by
+// next/font, the textures are in public/, and there is no analytics of any kind here.
 // So the policy needs no allowlist beyond 'self'.
 //
 // - 'unsafe-inline' scripts: Next's hydration bootstrap and the JSON-LD block
@@ -63,6 +63,9 @@ const nextConfig: NextConfig = {
     // `/:path*` captures `moon/x` and sends it to `/moon/moon/x`, a 404 that
     // Search Console reports as a Redirect error.
     //
+    // Keep these out of vercel.json: its redirects run first, and a bare
+    // `/:path*` there is what sent moon.blode.co/moon to /moon/moon.
+    //
     // No loop on the live zone: blode.co/moon proxies to moon.zone.blode.co,
     // whose host does not match these rules.
     const vanityHost = [{ type: "host" as const, value: "moon.blode.co" }];
@@ -114,8 +117,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           {
             key: "Permissions-Policy",
-            value:
-              "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+            value: "camera=(), microphone=(), geolocation=(self)",
           },
         ],
       },
