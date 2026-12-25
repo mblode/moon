@@ -18,3 +18,19 @@
   It is on the iPhone list instead.
 - **The city picker's row** is two equal columns, so the picker stays put while the
   text beside it changes.
+
+## After step 4: contrast
+
+- The owner found the live moon too flat next to a NASA render. Brightness from
+  the darkest to the lightest tenth was 108 to 163; it is now about 100 to 217.
+- The scattering law became lunar-Lambert, and the camera moved from about four
+  moon radii away to the real 221.
+- The disk now changes size with distance, and its ground dims away from full.
+  Full supermoons are named, by Fred Espenak's rule.
+- The tilt was audited against JPL Horizons and is right to 0.005 degrees. Being
+  right was not enough: scrolling by whole days at one clock time still flipped the
+  moon when it passed overhead or underfoot, which the owner reported from an
+  iPhone. Other days now borrow the lean the moon has right now.
+- Not modelled: shadows that peaks cast across the ground, eclipses, the reddening
+  of a low moon, the extra glow within a few degrees of full, and the moon being
+  hidden when it is below the horizon.

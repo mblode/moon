@@ -20,7 +20,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { nextRise, solveMoon } from "@/lib/astro";
+import {
+  HORIZON_DEG,
+  isSupermoon,
+  nextRise,
+  solveMoon,
+  steadyLean,
+} from "@/lib/astro";
 import { guessPlace, locate, PLACES, type Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +36,6 @@ const MoonScene = dynamic(() => import("@/components/moon-scene"), {
 });
 
 const DAY_MS = 86_400_000;
-/** The moon's upper edge clears the horizon while its centre is still just
- *  below. `npm run verify` checks that nextRise always lands above this, so the
-    page cannot say "rises" of a moon that is already up. */
-const HORIZON_DEG = -0.23;
 
 // Formatted in the timezone of the place you are viewing from, so the clock is
 // the one you would be reading if you were standing there. That removes the
@@ -150,9 +152,18 @@ export function MoonApp() {
     [nowMs, offsetDays]
   );
 
+  const lean = useMemo(
+    () =>
+      steadyLean({
+        date: new Date(nowMs ?? 0),
+        lat: place.lat,
+        lon: place.lon,
+      }),
+    [nowMs, place.lat, place.lon]
+  );
   const sol = useMemo(
-    () => solveMoon({ date, lat: place.lat, lon: place.lon }),
-    [date, place.lat, place.lon]
+    () => solveMoon({ date, lat: place.lat, lean, lon: place.lon }),
+    [date, lean, place.lat, place.lon]
   );
 
   const scrubber = useRef<ScrubberHandle>(null);
@@ -161,6 +172,10 @@ export function MoonApp() {
   const ready = nowMs !== null;
   const atNow = offsetDays === 0;
   const lit = litLabel(sol.illumFraction, sol.phaseName);
+  const title =
+    sol.phaseName === "Full Moon" && isSupermoon(date)
+      ? "Supermoon"
+      : sol.phaseName;
   // The range runs two years either way, so name the year once it is not this one.
   const otherYear =
     yearIn(date, place.tz) !== yearIn(new Date(nowMs ?? 0), place.tz);
@@ -178,7 +193,7 @@ export function MoonApp() {
       <div
         aria-label={
           ready
-            ? `The moon, ${sol.phaseName.toLowerCase()}, ${lit}, seen from ${place.name}`
+            ? `The moon, ${title.toLowerCase()}, ${lit}, seen from ${place.name}`
             : "The moon"
         }
         className={cn(
@@ -206,8 +221,7 @@ export function MoonApp() {
           <p className="m-0 text-[clamp(1rem,8cqi,1.375rem)] tracking-[-0.011em] tabular-nums">
             {ready ? (
               <>
-                {sol.phaseName}{" "}
-                <span className="px-[0.15em] opacity-40">·</span> {lit}
+                {title} <span className="px-[0.15em] opacity-40">·</span> {lit}
               </>
             ) : (
               "\u00A0"
@@ -237,7 +251,7 @@ export function MoonApp() {
         {/* Only the phase name is announced. React mutates this text node just
             four times per full sweep, so it self-throttles; putting the live
             numbers in here would queue an announcement per drag event. */}
-        <output className="sr-only">{ready ? sol.phaseName : ""}</output>
+        <output className="sr-only">{ready ? title : ""}</output>
 
         <TimeRuler
           baseMs={nowMs}
