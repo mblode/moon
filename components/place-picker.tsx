@@ -4,6 +4,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   ChevronDownIcon,
+  CrossMediumIcon,
   Target1Icon,
   MapPinFilledIcon,
   SearchIcon,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   type Atlas,
   type City,
@@ -133,23 +135,25 @@ function PinMap({ atlas, onPick, place }: PinMapProps) {
           </g>
         </svg>
       )}
-      {/* The point of the pin, so everything hangs off the place itself. */}
-      <div
-        className="pointer-events-none absolute size-0"
-        style={{
-          left: `${(x / MAP_WIDTH) * 100}%`,
-          top: `${(y / MAP_HEIGHT) * 100}%`,
-        }}
-      >
-        {/* A new key lands a new pin. While it is held it only moves. */}
-        <MapPinFilledIcon
-          className={cn(
-            "text-foreground absolute -bottom-0.5 -left-3.5 size-7 origin-bottom drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)] transition-transform duration-150",
-            dragging ? "-translate-y-2 scale-125" : "pin-drop"
-          )}
-          key={dragging ? "held" : `${place.lat},${place.lon}`}
-        />
-      </div>
+      {atlas && (
+        // The point of the pin, so everything hangs off the place itself.
+        <div
+          className="pointer-events-none absolute size-0"
+          style={{
+            left: `${(x / MAP_WIDTH) * 100}%`,
+            top: `${(y / MAP_HEIGHT) * 100}%`,
+          }}
+        >
+          {/* A new key lands a new pin. While it is held it only moves. */}
+          <MapPinFilledIcon
+            className={cn(
+              "text-foreground absolute -bottom-0.5 -left-3.5 size-7 origin-bottom drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)] transition-transform duration-150",
+              dragging ? "-translate-y-2 scale-125" : "pin-drop"
+            )}
+            key={dragging ? "held" : `${place.lat},${place.lon}`}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -157,6 +161,8 @@ function PinMap({ atlas, onPick, place }: PinMapProps) {
 interface PlacePickerProps {
   /** Said in place of the caption when your location cannot be found. */
   error: string;
+  /** Waiting on the browser, or on you to answer it. */
+  locating: boolean;
   now: Date | null;
   onLocate: () => void;
   onPick: (place: Place) => void;
@@ -165,6 +171,7 @@ interface PlacePickerProps {
 
 export function PlacePicker({
   error,
+  locating,
   now,
   onLocate,
   onPick,
@@ -180,22 +187,24 @@ export function PlacePicker({
   const results = useMemo(() => atlas?.search(query) ?? [], [atlas, query]);
   const searching = query.trim() !== "";
 
-  const onOpenChange = async (next: boolean) => {
-    setOpen(next);
-    setQuery("");
-    if (next && !atlas) {
-      setFailed(false);
-      try {
-        setAtlas(await openAtlas());
-      } catch {
-        setFailed(true);
-      }
+  const load = async () => {
+    setFailed(false);
+    try {
+      setAtlas(await openAtlas());
+    } catch {
+      setFailed(true);
     }
   };
 
-  const trouble = failed
-    ? "Couldn't load the map. Close this and try again."
-    : error;
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    setQuery("");
+    if (next && !atlas) {
+      load();
+    }
+  };
+
+  const where = "where" in place ? ` ${place.where}` : "";
   const clock = now?.toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
@@ -246,7 +255,7 @@ export function PlacePicker({
             open
             value={null}
           >
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1">
               <div className="relative flex-1">
                 <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                 {/* 16px type, or iOS zooms the page in to it. */}
@@ -254,21 +263,34 @@ export function PlacePicker({
                   aria-label="Search for a city"
                   autoComplete="off"
                   autoCorrect="off"
-                  className="bg-foreground/5 placeholder:text-muted-foreground focus-visible:ring-ring h-11 w-full rounded-xl pr-3 pl-9 text-base outline-none focus-visible:ring-2"
+                  className="bg-foreground/5 placeholder:text-muted-foreground focus-visible:ring-ring h-11 w-full rounded-xl pr-11 pl-9 text-base outline-none focus-visible:ring-2"
                   enterKeyHint="go"
                   placeholder="Search for a city"
                   spellCheck={false}
                 />
+                <Button
+                  aria-busy={locating}
+                  aria-label="Use my location"
+                  className="absolute top-0 right-0 rounded-xl"
+                  onClick={onLocate}
+                  size="icon-lg"
+                  variant="ghost"
+                >
+                  {locating ? <Spinner /> : <Target1Icon />}
+                </Button>
               </div>
-              <Button
-                aria-label="Use my location"
-                className="rounded-xl"
-                onClick={onLocate}
-                size="icon-lg"
-                variant="ghost"
+              <Dialog.Close
+                aria-label="Close"
+                render={
+                  <Button
+                    className="rounded-xl"
+                    size="icon-lg"
+                    variant="ghost"
+                  />
+                }
               >
-                <Target1Icon />
-              </Button>
+                <CrossMediumIcon />
+              </Dialog.Close>
             </div>
 
             <div
@@ -280,15 +302,12 @@ export function PlacePicker({
             >
               <div className={cn(searching && "invisible")}>
                 <PinMap atlas={atlas} onPick={onPick} place={place} />
-                <p
-                  className="text-muted-foreground m-0 mt-2 flex min-h-lh justify-between gap-3 px-1 text-sm tabular-nums"
-                  role={trouble ? "status" : undefined}
-                >
-                  {trouble || (
+                <p className="text-muted-foreground m-0 mt-2 flex min-h-lh justify-between gap-3 px-1 text-sm tabular-nums">
+                  {error || (
                     <>
                       <span className="truncate">
                         <span className="text-foreground">{place.name}</span>
-                        {"where" in place && ` ${place.where}`}
+                        {where}
                       </span>
                       <span className="shrink-0">{clock}</span>
                     </>
@@ -302,11 +321,22 @@ export function PlacePicker({
                   !searching && "invisible"
                 )}
               >
-                <Combobox.Empty className="text-muted-foreground px-3 text-sm not-empty:py-3">
-                  {searching && atlas
-                    ? "No city by that name. Try a bigger one nearby."
-                    : null}
+                <Combobox.Empty className="text-muted-foreground text-center text-sm not-empty:pt-8">
+                  {searching && atlas ? "No city by that name." : null}
                 </Combobox.Empty>
+                {searching && atlas && results.length === 0 && (
+                  <Button
+                    className="text-foreground mx-auto mt-2 flex"
+                    onClick={() => {
+                      setQuery("");
+                      popup.current?.focus();
+                    }}
+                    size="lg"
+                    variant="outline"
+                  >
+                    Drop a pin instead
+                  </Button>
+                )}
                 <Combobox.List>
                   {(city: City) => (
                     <Combobox.Item
@@ -322,11 +352,35 @@ export function PlacePicker({
                   )}
                 </Combobox.List>
               </div>
+              {/* Over the map and the results alike, since both are waiting. */}
+              {!atlas && (
+                <div className="text-muted-foreground absolute inset-0 grid place-content-center justify-items-center gap-2 text-sm">
+                  {failed ? (
+                    <>
+                      <span role="alert">Couldn’t load the map.</span>
+                      <Button
+                        className="text-foreground"
+                        onClick={load}
+                        size="lg"
+                        variant="outline"
+                      >
+                        Try again
+                      </Button>
+                    </>
+                  ) : (
+                    // Late, so a quick load never flashes it.
+                    <span className="animate-in fade-in fill-mode-both delay-300">
+                      Loading the map…
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </Combobox.Root>
-          {/* A tap anywhere else closes it. This is for screen readers, which
-              cannot reach anywhere else. */}
-          <Dialog.Close className="sr-only">Done</Dialog.Close>
+          {/* The map says nothing to a screen reader, so say where it moved to. */}
+          <output className="sr-only">
+            {error || `${place.name}${where}`}
+          </output>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

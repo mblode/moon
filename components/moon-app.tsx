@@ -71,6 +71,7 @@ export function MoonApp() {
   }, []);
 
   const [locationError, setLocationError] = useState(false);
+  const [locating, setLocating] = useState(false);
   const choiceRef = useRef(0);
 
   const requestLocation = useCallback(async (explicit = false) => {
@@ -78,6 +79,7 @@ export function MoonApp() {
     const choice = choiceRef.current;
     if (explicit) {
       setLocationError(false);
+      setLocating(true);
     }
     try {
       const { lat, lon } = await locate();
@@ -88,6 +90,9 @@ export function MoonApp() {
       if (explicit && choice === choiceRef.current) {
         setLocationError(true);
       }
+    }
+    if (choice === choiceRef.current) {
+      setLocating(false);
     }
   }, []);
 
@@ -244,11 +249,13 @@ export function MoonApp() {
               ? "Couldn't get your location. Pick a city instead."
               : ""
           }
+          locating={locating}
           now={ready ? date : null}
           onLocate={() => requestLocation(true)}
           onPick={(picked) => {
             choiceRef.current += 1;
             setLocationError(false);
+            setLocating(false);
             setPlace(picked);
           }}
           place={place}

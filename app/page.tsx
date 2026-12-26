@@ -113,70 +113,73 @@ export default function Page() {
         type="application/ld+json"
       />
 
-      {/* Off-screen because the visualisation is the title treatment. It is
+      <main>
+        {/* Off-screen because the visualisation is the title treatment. It is
           real content either way, and without it the page has no h1. */}
-      <h1 className="sr-only">
-        3D moon phase simulator: tonight’s phase from where you are
-      </h1>
+        <h1 className="sr-only">
+          3D moon phase simulator: tonight’s phase from where you are
+        </h1>
 
-      <MoonApp />
+        <MoonApp />
 
-      <main className="px-gutter mx-auto max-w-[62ch] py-8 text-[1.0625rem]/[1.65]">
-        {/* `product` has to be the exact string in the BreadcrumbList above:
+        <div className="px-gutter mx-auto max-w-[62ch] py-8 text-[1.0625rem]/[1.65]">
+          {/* `product` has to be the exact string in the BreadcrumbList above:
             Google reads a mismatch between the visible trail and the markup as
             an error. */}
-        <ZoneBreadcrumb product="Moon Phase Simulator" />
+          <ZoneBreadcrumb product="Moon Phase Simulator" />
 
-        <p className="mt-6 mb-6 text-[1.4375rem]/[1.35] tracking-[-0.011em] text-pretty">
-          The moon as it looks right now, from where you are standing.
-        </p>
+          <p className="mt-6 mb-6 text-[1.4375rem]/[1.35] tracking-[-0.011em] text-pretty">
+            The moon as it looks right now, from where you are standing.
+          </p>
 
-        <p className="mb-4 text-pretty">
-          The sphere never turns. It holds still the way the real moon keeps one
-          face to us, and only the sunlight moves around it. Which way the
-          crescent leans depends on your latitude, so the view from Melbourne is
-          not the view from London.
-        </p>
+          <p className="mb-4 text-pretty">
+            The sphere never turns. It holds still the way the real moon keeps
+            one face to us, and only the sunlight moves around it. Which way the
+            crescent leans depends on your latitude, so the view from Melbourne
+            is not the view from London.
+          </p>
 
-        <h2 className={HEADING}>How the phase is calculated</h2>
-        <p className="mb-4 text-pretty">
-          Every view starts as a calculation, not a keyframe. The positions of
-          the sun and moon are worked out for your latitude, longitude and the
-          current minute, and a single light is placed from those numbers.
-          Change the time and the shadow line moves because the geometry moved.
-        </p>
+          <h2 className={HEADING}>How the phase is calculated</h2>
+          <p className="mb-4 text-pretty">
+            Every view starts as a calculation, not a keyframe. The positions of
+            the sun and moon are worked out for your latitude, longitude and the
+            current minute, and a single light is placed from those numbers.
+            Change the time and the shadow line moves because the geometry
+            moved.
+          </p>
 
-        <h2 className={HEADING}>
-          Why the moon looks upside down in the southern hemisphere
-        </h2>
-        <p className="mb-4 text-pretty">
-          Southern observers look at the moon from the other side of the earth’s
-          axis, so the lit edge appears rotated by roughly half a turn. A
-          crescent that opens to the right in London opens to the left in
-          Melbourne. That rotation is computed here from your own position,
-          which is why picking a different city visibly tips the moon over.
-        </p>
+          <h2 className={HEADING}>
+            Why the moon looks upside down in the southern hemisphere
+          </h2>
+          <p className="mb-4 text-pretty">
+            Southern observers look at the moon from the other side of the
+            earth’s axis, so the lit edge appears rotated by roughly half a
+            turn. A crescent that opens to the right in London opens to the left
+            in Melbourne. That rotation is computed here from your own position,
+            which is why picking a different city visibly tips the moon over.
+          </p>
 
-        <h2 className={HEADING}>The moon doesn’t rotate to make a phase</h2>
-        <p className="mb-4 text-pretty">
-          It is tidally locked, keeping one face toward earth. Nothing here
-          spins to produce a phase; only the light moves, which is how phases
-          actually happen. It also means the shadow line falls across real
-          craters instead of across a texture that has been turned into
-          position.
-        </p>
+          <h2 className={HEADING}>The moon doesn’t rotate to make a phase</h2>
+          <p className="mb-4 text-pretty">
+            It is tidally locked, keeping one face toward earth. Nothing here
+            spins to produce a phase; only the light moves, which is how phases
+            actually happen. It also means the shadow line falls across real
+            craters instead of across a texture that has been turned into
+            position.
+          </p>
 
-        <h2 className={HEADING}>Where the surface comes from</h2>
-        <p className="mb-4 text-pretty">
-          Colour and elevation maps from NASA’s{" "}
-          <a
-            className="underline underline-offset-[3px]"
-            href="https://lunar.gsfc.nasa.gov/"
-          >
-            Lunar Reconnaissance Orbiter
-          </a>
-          . Drag anywhere to move through time.
-        </p>
+          <h2 className={HEADING}>Where the surface comes from</h2>
+          <p className="mb-4 text-pretty">
+            Colour and elevation maps from NASA’s{" "}
+            <a
+              className="underline underline-offset-[3px]"
+              href="https://lunar.gsfc.nasa.gov/"
+            >
+              Lunar Reconnaissance Orbiter
+            </a>
+            . Drag anywhere to move through time.
+          </p>
+        </div>
       </main>
 
       <footer className="px-gutter text-muted-foreground flex flex-wrap items-center justify-center gap-1 pb-[calc(2rem+env(safe-area-inset-bottom))] text-sm">

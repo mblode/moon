@@ -160,11 +160,84 @@ test("finds a city by keyboard alone", async ({ page }) => {
   await expect(place(page)).toBeFocused();
 });
 
-test("says so when no city matches", async ({ page }) => {
+test("no match offers the pin instead", async ({ page }) => {
   await open(page);
   await place(page).click();
-  await page.getByRole("combobox").fill("zzzz");
+  const search = page.getByRole("combobox");
+  await search.fill("zzzz");
   await expect(page.getByText("No city by that name")).toBeVisible();
+  await page.getByRole("button", { name: "Drop a pin instead" }).click();
+  await expect(search).toHaveValue("");
+  await expect(page.getByTestId("map")).toBeVisible();
+});
+
+test("a map that fails to load says so, and tries again", async ({ page }) => {
+  await open(page);
+  await page.waitForLoadState("networkidle");
+  await page.route("**/*.js", (route) => route.abort());
+  await place(page).click();
+  // Typing must not hide the bad news.
+  await page.getByRole("combobox").fill("paris");
+  await expect(page.getByRole("alert")).toHaveText("Couldn’t load the map.");
+  await page.unroute("**/*.js");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("option", { name: "Paris" }).first().click();
+  await expect(page.getByRole("dialog")).toContainText("Paris France");
+});
+
+test("a slow map says it is loading, even while you type", async ({ page }) => {
+  await open(page);
+  await page.waitForLoadState("networkidle");
+  const { promise: arrived, resolve: arrive } = Promise.withResolvers<null>();
+  await page.route("**/*.js", async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await place(page).click();
+  await page.getByRole("combobox").fill("paris");
+  await expect(page.getByText("Loading the map…")).toBeVisible();
+  arrive(null);
+  await expect(
+    page.getByRole("option", { name: "Paris" }).first()
+  ).toBeVisible();
+  await expect(page.getByText("Loading the map…")).toBeHidden();
+});
+
+test("shows that it is finding you, and stops if you pick", async ({
+  page,
+}) => {
+  // Nobody has answered the browser's question yet.
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = () => {};
+  });
+  await open(page);
+  await place(page).click();
+  const locate = page.getByRole("button", { name: "Use my location" });
+  await expect(locate).toHaveAttribute("aria-busy", "false");
+  await locate.click();
+  await expect(locate).toHaveAttribute("aria-busy", "true");
+  await page.getByRole("combobox").fill("paris");
+  await page.getByRole("option", { name: "Paris" }).first().click();
+  await expect(locate).toHaveAttribute("aria-busy", "false");
+});
+
+test("the panel has a close button you can see and tab to", async ({
+  page,
+}) => {
+  await open(page);
+  await place(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const close = page.getByRole("button", { name: "Close" });
+  await expect(close).toBeFocused();
+  const size = await close.boundingBox();
+  expect(size?.width).toBeGreaterThanOrEqual(44);
+  expect(size?.height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(place(page)).toBeFocused();
 });
 
 test.describe("with location allowed", () => {
