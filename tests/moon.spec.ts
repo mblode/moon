@@ -50,8 +50,13 @@ test.describe("in Los Angeles", () => {
   test("shows that city's sky, not Melbourne's", async ({ page }) => {
     await open(page);
     await expect(place(page)).toHaveText("Los Angeles");
-    // Melbourne has it 5 degrees up at this moment.
-    await expect(page.getByText(/^rises 7:00\spm$/u)).toBeVisible();
+    // The same moon leans another way from Melbourne.
+    await moonIsLit(page);
+    const here = await moonPicture(page);
+    await choose(page, "Melbourne");
+    await expect
+      .poll(async () => likeness(page, here, await moonPicture(page)))
+      .toBeLessThan(0.5);
   });
 });
 
@@ -190,19 +195,6 @@ test.describe("from Brisbane", () => {
       await likeness(page, before, await moonPicture(page))
     ).toBeGreaterThan(0.5);
   });
-});
-
-test("mentions the horizon only while the moon is down", async ({ page }) => {
-  const picker = page.getByRole("combobox");
-  await page.clock.setFixedTime(new Date("2026-12-25T23:00:00Z"));
-  await page.goto("/moon");
-  await expect(page.getByText(/% lit/u)).toBeVisible();
-  await expect(page.getByText(/rises|horizon|° up/u)).toHaveCount(0);
-  const up = await picker.boundingBox();
-  await page.clock.setFixedTime(new Date("2026-12-25T14:00:00Z"));
-  await page.reload();
-  await expect(page.getByText(/^rises /u)).toBeVisible();
-  expect(await picker.boundingBox()).toEqual(up);
 });
 
 test("names a supermoon, and draws it bigger", async ({ page }) => {

@@ -260,9 +260,9 @@ export function solveMoon(i: Inputs): MoonSolution {
 }
 
 /** The moon's upper edge clears the horizon while its centre is still just
- *  below. `npm run verify` checks that nextRise always lands above this, so the
-    page cannot say "rises" of a moon that is already up. */
-export const HORIZON_DEG = -0.23;
+ *  below. `npm run verify` checks that nextRise always lands above this, so
+ *  steadyLean never takes a moon that has just risen for one still down. */
+const HORIZON_DEG = -0.23;
 
 /**
  * When the moon next comes up, or null near the poles, where it can stay down
