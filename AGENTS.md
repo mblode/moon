@@ -144,6 +144,8 @@ would loop.
 - **The panel must not cover the moon.** Watching it turn as you drag the pin is
   the point. iOS slides its keyboard over the page without telling CSS, so the
   panel follows `visualViewport` instead.
+- **The panel is never blank.** Loading, a failed load and no match each say so
+  over the map or the results, whichever is showing, and offer the way out.
 - **One scroller owns time, and nothing snaps.** `TimeScrubber` is a transparent
   native scroller over the moon and readout; the ruler is only drawn from its
   position. Touch and trackpads keep the browser's own momentum, which on an
