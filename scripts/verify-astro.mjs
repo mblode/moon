@@ -29,6 +29,7 @@ import {
   steadyLean,
   steadyLon,
 } from "../lib/astro.ts";
+import { openAtlas, toMap } from "../lib/atlas.ts";
 import { guessPlace, PLACES } from "../lib/location.ts";
 import { ZONE_ALIASES, ZONES } from "../lib/zones.ts";
 
@@ -660,6 +661,51 @@ console.log(
   check(
     "right now, you stand where you really are",
     PLACES.every(({ lon }) => Math.abs(steadyLon(lon, 0) - lon) < 1e-9)
+  );
+}
+
+// 16. The pin map: every city on its own clock, and under its own pin.
+{
+  console.log("\n16. Cities");
+  const { nearest, search } = await openAtlas();
+  const all = new Set();
+  for (const letter of "abcdefghijklmnopqrstuvwxyz") {
+    for (const city of search(letter)) {
+      all.add(city);
+    }
+  }
+  const JANUARY = new Date("2026-01-15T12:00:00Z");
+  const hours = (tz) =>
+    (Date.parse(`${JANUARY.toLocaleString("en-US", { timeZone: tz })} UTC`) -
+      JANUARY) /
+    3_600_000;
+  const slip = ({ lon, tz }) =>
+    Math.abs(((hours(tz) - lon / 15 + 36) % 24) - 12);
+  const worst = [...all].toSorted((a, b) => slip(b) - slip(a))[0];
+  check(
+    "big cities keep a clock that suits their sun",
+    slip(worst) < 3.5,
+    `${all.size} cities, at most ${slip(worst).toFixed(1)} hours out, in ${worst.name}`
+  );
+  // Natural Earth has these four on other continents' clocks.
+  const clocks = {
+    Cardiff: "Europe/London",
+    Lagos: "Africa/Lagos",
+    Montevideo: "America/Montevideo",
+    Prague: "Europe/Prague",
+  };
+  check(
+    "the source's wrong timezones stay fixed",
+    Object.entries(clocks).every(([name, tz]) => search(name)[0].tz === tz)
+  );
+  const missed = PLACES.filter((place) => {
+    const { x, y } = toMap(place);
+    return nearest(x, y).name !== place.name;
+  });
+  check(
+    "a pin dropped on a city finds that city",
+    missed.length === 0,
+    missed.map(({ name }) => name).join(", ")
   );
 }
 

@@ -168,4 +168,34 @@
       transparent
     );
   }
+
+  /* Falls, squashes a little as it lands, and settles. */
+  .pin-drop {
+    animation: pin-drop 450ms cubic-bezier(0.3, 0, 0.7, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pin-drop {
+      animation: none;
+    }
+  }
+}
+
+@keyframes pin-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-2.5rem);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(0) scale(1.15, 0.8);
+    animation-timing-function: ease-out;
+  }
+  72% {
+    transform: translateY(-0.3rem) scale(0.97, 1.05);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: none;
+  }
 }

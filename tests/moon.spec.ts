@@ -27,13 +27,47 @@ const moonIsLit = (page: Page) =>
     .poll(() => canvasBrightness(page), { timeout: 20_000 })
     .toBeGreaterThan(8);
 
+/** Drawing in software stalls the page for longer than a real flick lasts, so
+    tests of the scrolling itself do without the picture. */
+const withoutWebGL = (page: Page) =>
+  page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+
 const time = (page: Page) => page.getByRole("slider");
 
-const place = (page: Page) => page.getByRole("combobox");
+const place = (page: Page) => page.getByRole("button", { name: "View from" });
+
+/** Clear of the panel, where the moon is. */
+const tapAway = (page: Page) => page.mouse.click(8, 8);
 
 async function choose(page: Page, name: string) {
   await place(page).click();
-  await page.getByRole("option", { name }).click();
+  await page.getByRole("combobox").fill(name);
+  await page.getByRole("option", { name }).first().click();
+  await tapAway(page);
+}
+
+/** The map panel, once it has stopped sliding in. */
+async function panelAtRest(page: Page) {
+  const panel = page.getByRole("dialog");
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map(({ finished }) => finished))
+  );
+  return panel;
+}
+
+/** Where a place is on the pin map, on screen. */
+async function onMap(page: Page, lat: number, lon: number) {
+  await panelAtRest(page);
+  const box = await page.getByTestId("map").boundingBox();
+  if (!box) {
+    throw new Error("the map is not on screen");
+  }
+  return {
+    x: box.x + ((lon + 180) / 360) * box.width,
+    y: box.y + ((84 - lat) / 144) * box.height,
+  };
 }
 
 test("renders tonight's moon without errors", async ({ page }) => {
@@ -60,6 +94,79 @@ test.describe("in Los Angeles", () => {
   });
 });
 
+test("dropping a pin moves you there", async ({ page }) => {
+  await open(page);
+  await moonIsLit(page);
+  const before = await moonPicture(page);
+  await place(page).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.locator("svg path").first()).toBeAttached();
+
+  const paris = await onMap(page, 48.87, 2.33);
+  await page.mouse.click(paris.x, paris.y);
+  await expect(panel).toContainText("Paris France");
+
+  // Dragging it changes the moon on the way, not only at the end.
+  const capeTown = await onMap(page, -33.92, 18.43);
+  await page.mouse.move(paris.x, paris.y);
+  await page.mouse.down();
+  await page.mouse.move(capeTown.x, capeTown.y, { steps: 4 });
+  await expect(panel).toContainText("Cape Town South Africa");
+  await expect
+    .poll(async () => likeness(page, before, await moonPicture(page)))
+    .toBeLessThan(0.5);
+  await page.mouse.up();
+
+  await tapAway(page);
+  await expect(panel).toBeHidden();
+  await expect(place(page)).toHaveText("Cape Town");
+});
+
+test("fetches the cities only once the map opens", async ({ page }) => {
+  let cities = 0;
+  page.on("response", async (response) => {
+    if (response.url().endsWith(".js")) {
+      // A small place with no timezone of its own, so in no other file.
+      const code = await response.text();
+      cities += code.includes("Akureyri") ? 1 : 0;
+    }
+  });
+  await open(page);
+  await moonIsLit(page);
+  await page.waitForLoadState("networkidle");
+  expect(cities).toBe(0);
+  await place(page).click();
+  await expect.poll(() => cities).toBe(1);
+});
+
+test("finds a city by keyboard alone", async ({ page }) => {
+  await open(page);
+  await place(page).focus();
+  await page.keyboard.press("Enter");
+  const search = page.getByRole("combobox", { name: "Search for a city" });
+  await expect(search).toBeFocused();
+  // Without its accent, and past the first match.
+  await search.pressSequentially("reykjavik");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await search.fill("melbourne");
+  await expect(page.getByRole("option").nth(1)).toContainText("United States");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText(
+    "Melbourne United States"
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(place(page)).toBeFocused();
+});
+
+test("says so when no city matches", async ({ page }) => {
+  await open(page);
+  await place(page).click();
+  await page.getByRole("combobox").fill("zzzz");
+  await expect(page.getByText("No city by that name")).toBeVisible();
+});
+
 test.describe("with location allowed", () => {
   test.use({
     geolocation: { latitude: 51.5, longitude: -0.12 },
@@ -68,7 +175,9 @@ test.describe("with location allowed", () => {
 
   test("uses your location", async ({ page }) => {
     await open(page);
-    await choose(page, "Use my location");
+    await place(page).click();
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await tapAway(page);
     await expect(place(page)).toHaveText("Your location");
     await expect(page.getByText("Couldn't get your location")).toBeHidden();
   });
@@ -106,9 +215,7 @@ test("draws again after the browser drops the WebGL context", async ({
 });
 
 test("says so when WebGL is missing", async ({ page }) => {
-  await page.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = () => null;
-  });
+  await withoutWebGL(page);
   await open(page);
   await expect(page.getByText("The 3D view needs WebGL")).toBeVisible();
 });
@@ -283,6 +390,29 @@ test("back to now appears once you have moved, and returns", async ({
   await expect(page.getByText(READOUT)).toBeVisible();
 });
 
+test("back to now stops at now, whatever momentum is left", async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile, "Playwright has no wheel on mobile WebKit");
+  await withoutWebGL(page);
+  await open(page);
+  await time(page).fill("140");
+  await page.mouse.move(300, 200);
+  await page
+    .getByRole("button", { name: "Back to now" })
+    .evaluate((back: HTMLElement) => back.click());
+  // The tail of a trackpad flick, still arriving while it travels back.
+  for (let i = 0; i < 5; i += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    await page.mouse.wheel(-120, 0);
+  }
+  await expect(time(page)).toHaveValue("0");
+  await page.waitForTimeout(500);
+  await expect(time(page)).toHaveValue("0");
+  await expect(page.getByText(READOUT)).toBeVisible();
+});
+
 test("stops between days, at any moment", async ({ page }) => {
   await open(page);
   await page
@@ -297,6 +427,7 @@ test("stops between days, at any moment", async ({ page }) => {
 
 test("a mouse can drag the moon, and flick it", async ({ isMobile, page }) => {
   test.skip(isMobile, "phones scroll it natively");
+  await withoutWebGL(page);
   await open(page);
   const position = () =>
     page.getByTestId("scrubber").evaluate((el) => el.scrollLeft);
@@ -357,10 +488,12 @@ test.describe("touch", () => {
 
 for (const [width, height] of [
   [320, 568],
+  [375, 553],
   [390, 664],
   [667, 375],
   [844, 390],
   [1280, 800],
+  [1366, 650],
   [1920, 1080],
 ]) {
   test.describe(`at ${width}x${height}`, () => {
@@ -369,6 +502,13 @@ for (const [width, height] of [
     test("everything fits and nothing overlaps", async ({ page }) => {
       await open(page);
       await time(page).press("PageUp");
+      // A canvas is 300 by 150 until the scene sizes it to its box.
+      await expect
+        .poll(async () => {
+          const size = await page.locator("canvas").boundingBox();
+          return size?.height;
+        })
+        .toBeGreaterThan(150);
       const box = async (name: string) => {
         const found = await page.locator(name).first().boundingBox();
         if (!found) {
@@ -379,7 +519,7 @@ for (const [width, height] of [
       const [moon, ruler, picker, phase] = await Promise.all([
         box("canvas"),
         box(".ruler"),
-        box("[role=combobox]"),
+        box("button[aria-label^=View]"),
         box("section p"),
       ]);
       for (const part of [moon, ruler, picker, phase]) {
@@ -400,6 +540,23 @@ for (const [width, height] of [
         () => document.documentElement.scrollWidth - window.innerWidth
       );
       expect(overflow).toBe(0);
+
+      // The panel leaves the moon in view, so you can watch it turn.
+      await place(page).click();
+      const dialog = await panelAtRest(page);
+      const panel = await dialog.boundingBox();
+      if (!panel) {
+        throw new Error("the panel is not on screen");
+      }
+      expect(panel.x).toBeGreaterThanOrEqual(0);
+      expect(panel.y).toBeGreaterThanOrEqual(0);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+      // The disk fills 80 percent of the shorter side of its box.
+      const radius = Math.min(moon.width, moon.height) * 0.4;
+      const under = panel.y - (moon.y + moon.height / 2 + radius);
+      const aside = panel.x - (moon.x + moon.width / 2 + radius);
+      expect(Math.max(under, aside)).toBeGreaterThanOrEqual(0);
     });
   });
 }

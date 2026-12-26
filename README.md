@@ -26,7 +26,7 @@ A physically lit moon, mapped with NASA Lunar Reconnaissance Orbiter surface dat
 
 - **Read the phase:** phase name and lit fraction for the moment you are looking at.
 - **Travel in time:** swipe the moon to run time forward or back, stop at any moment, and watch the terminator sweep across real craters.
-- **Set where you are viewing from:** a city list, or "Use my location" for your exact latitude.
+- **Set where you are viewing from:** drop a pin on a map of city lights, search 7,342 cities, or use your exact location. The moon turns as you drag.
 
 ## How it is built
 

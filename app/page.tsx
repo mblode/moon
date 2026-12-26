@@ -211,7 +211,7 @@ export default function Page() {
           rel="noreferrer"
           target="_blank"
         >
-          Source
+          GitHub
         </a>
       </footer>
     </>
