@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isSupermoon, solveMoon, steadyLean } from "@/lib/astro";
+import { isSupermoon, solveMoon, steadyLean, steadyLon } from "@/lib/astro";
 import { guessPlace, locate, PLACES, type Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
 
@@ -132,8 +132,20 @@ export function MoonApp() {
     [nowMs, place.lat, place.lon]
   );
   const sol = useMemo(
-    () => solveMoon({ date, lat: place.lat, lean, lon: place.lon }),
-    [date, lean, place.lat, place.lon]
+    () =>
+      solveMoon({
+        date,
+        lat: place.lat,
+        lean,
+        lon: steadyLon(place.lon, offsetDays),
+      }),
+    [date, lean, offsetDays, place.lat, place.lon]
+  );
+
+  // The borrowed viewpoint is only for the picture. The number is the true one.
+  const { illumFraction, phaseName } = useMemo(
+    () => solveMoon({ date, lat: place.lat, lon: place.lon }),
+    [date, place.lat, place.lon]
   );
 
   const scrubber = useRef<ScrubberHandle>(null);
@@ -141,11 +153,9 @@ export function MoonApp() {
 
   const ready = nowMs !== null;
   const atNow = offsetDays === 0;
-  const lit = litLabel(sol.illumFraction, sol.phaseName);
+  const lit = litLabel(illumFraction, phaseName);
   const title =
-    sol.phaseName === "Full Moon" && isSupermoon(date)
-      ? "Supermoon"
-      : sol.phaseName;
+    phaseName === "Full Moon" && isSupermoon(date) ? "Supermoon" : phaseName;
   // The range runs two years either way, so name the year once it is not this one.
   const otherYear =
     yearIn(date, place.tz) !== yearIn(new Date(nowMs ?? 0), place.tz);

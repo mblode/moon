@@ -123,7 +123,7 @@ test.describe("browsing New York from Auckland", () => {
     await expect(page.getByText(/^Sat,? 26 Dec/u)).toBeVisible();
     await expect(time(page)).toHaveAttribute(
       "aria-valuetext",
-      "Saturday 26 December 2026"
+      /^Saturday 26 December 2026/u
     );
   });
 });
@@ -283,15 +283,46 @@ test("back to now appears once you have moved, and returns", async ({
   await expect(page.getByText(READOUT)).toBeVisible();
 });
 
-test("a mouse can drag the moon", async ({ isMobile, page }) => {
+test("stops between days, at any moment", async ({ page }) => {
+  await open(page);
+  await page
+    .getByTestId("scrubber")
+    .evaluate((scroller) => scroller.scrollBy(84, 0));
+  // A day and a half from 25 Dec, 8:25 pm.
+  const landed = page.getByText(/27 Dec, 8:25\sam$/u);
+  await expect(landed).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(landed).toBeVisible();
+});
+
+test("a mouse can drag the moon, and flick it", async ({ isMobile, page }) => {
   test.skip(isMobile, "phones scroll it natively");
   await open(page);
+  const position = () =>
+    page.getByTestId("scrubber").evaluate((el) => el.scrollLeft);
+  const start = await position();
   await page.mouse.move(500, 200);
   await page.mouse.down();
   await page.mouse.move(400, 202, { steps: 5 });
   await page.mouse.move(332, 204, { steps: 5 });
+  // Held still before letting go, so it stays where it was put.
+  await page.waitForTimeout(200);
   await page.mouse.up();
-  await expect(time(page)).toHaveValue("3");
+  await page.waitForTimeout(300);
+  expect((await position()) - start).toBe(168);
+  // Let go while moving, and it carries on, slowing to a stop.
+  await page.mouse.move(500, 200);
+  await page.mouse.down();
+  await page.mouse.move(400, 202, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await position()) - start)
+    .toBeGreaterThan(300);
+  await page.mouse.down();
+  const caught = await position();
+  await page.waitForTimeout(300);
+  expect(await position()).toBe(caught);
+  await page.mouse.up();
 });
 
 test.describe("touch", () => {
@@ -318,8 +349,9 @@ test.describe("touch", () => {
     await page.waitForTimeout(600);
     expect(await position()).toBe(held);
     await touch("touchEnd");
-    // Let go between two days, and it settles on one.
-    await expect.poll(async () => (await position()) % 56).toBe(0);
+    // Let go between two days, and it stays there.
+    await page.waitForTimeout(400);
+    expect(await position()).toBe(held);
   });
 });
 
