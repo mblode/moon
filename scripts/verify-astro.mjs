@@ -27,6 +27,7 @@ import {
   nextRise,
   solveMoon,
   steadyLean,
+  steadyLon,
 } from "../lib/astro.ts";
 import { guessPlace, PLACES } from "../lib/location.ts";
 import { ZONE_ALIASES, ZONES } from "../lib/zones.ts";
@@ -611,6 +612,54 @@ console.log("\n14. The moon never flips while you scroll through the days");
     "right now, the lean is the true one",
     upNow > 0 && nowError < 1e-6,
     `${upNow} skies with the moon up`
+  );
+}
+
+console.log(
+  "\n15. The moon changes smoothly while you scrub through the hours"
+);
+{
+  // One pixel of the ruler at a time, for a month.
+  const PX = 1 / 56;
+  const now = Date.parse("2026-12-26T01:17:00Z");
+  const sweep = (steady) => {
+    let turn = 0;
+    let size = 0;
+    for (const { lat, lon } of PLACES) {
+      const lean = steadyLean({ date: new Date(now), lat, lon });
+      let last = null;
+      for (let day = 0; day <= 30; day += PX) {
+        const next = solveMoon({
+          date: new Date(now + day * 86_400_000),
+          lat,
+          lean,
+          lon: steady ? steadyLon(lon, day) : lon,
+        });
+        if (last) {
+          size = Math.max(size, Math.abs(next.distance / last.distance - 1));
+          for (const axis of ["x", "y", "z"]) {
+            const [a, b] = [next.bodyAxes[axis], last.bodyAxes[axis]];
+            const gap = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+            turn = Math.max(turn, gap / DEG);
+          }
+        }
+        last = next;
+      }
+    }
+    return { size: size * 100, turn };
+  };
+  const held = sweep(true);
+  const free = sweep(false);
+  check(
+    "a pixel of travel never makes it jump or pulse",
+    // The turn is check 14's limit for a day, spread over the day's pixels.
+    held.size < 0.05 && held.turn < 8 * PX,
+    `at most ${held.size.toFixed(3)}% in size and ${held.turn.toFixed(3)} deg; ` +
+      `${free.size.toFixed(3)}% and ${free.turn.toFixed(3)} deg without holding the viewpoint`
+  );
+  check(
+    "right now, you stand where you really are",
+    PLACES.every(({ lon }) => Math.abs(steadyLon(lon, 0) - lon) < 1e-9)
   );
 }
 

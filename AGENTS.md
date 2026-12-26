@@ -95,11 +95,12 @@ would loop.
   which is what makes a crescent lean differently from Melbourne than from
   London. A north-up frame would flatten that difference and kill the page's
   whole claim.
-- **The lean is true for now, and other days borrow it.** At one clock time the
-  moon is in a different part of the sky each day, so its true lean flips by up to
-  180 degrees between two days when it passes overhead or underfoot. `steadyLean`
-  holds it still. While the moon is down it uses the lean it will rise with. The
-  phase, face and size always belong to the day on screen.
+- **Your viewpoint is true for now, and other moments borrow it.** The earth's
+  spin turns the moon right over once a day, and carries you nearer and further so
+  the disk pulses. `steadyLean` and `steadyLon` hold both still while you scrub.
+  While the moon is down it uses the lean it will rise with. The phase always
+  belongs to the moment on screen; away from now, its size can be up to about 3
+  percent off what you would see at that exact hour.
 - **The moon is tidally locked in the scene.** The mesh holds still and the light
   direction moves around it, which is how phases work physically. Rotating the
   moon instead would look similar and be wrong.
@@ -131,13 +132,14 @@ would loop.
   coordinates. A name must never appear over another city's sky: that bug showed
   Melbourne's moon to 411 of 418 timezones. Look zones up by id, never by city
   name. The picker stays as the way to correct a wrong guess.
-- **One scroller owns time.** `TimeScrubber` is a transparent native scroller over
-  the moon and readout with a permanent snap point for each of its 1,461 days; the
-  ruler is only drawn from its position. It used to be two scrollers mirrored with
-  timers, and snap points only near the needle, which made long scrolls bounce
-  back and the moon move under a held finger. Do not add a second scroller, a
-  settle timer or windowed snap points. The accessible control is the invisible
-  `<input type="range">` on the ruler.
+- **One scroller owns time, and nothing snaps.** `TimeScrubber` is a transparent
+  native scroller over the moon and readout; the ruler is only drawn from its
+  position. Touch and trackpads keep the browser's own momentum, which on an
+  iPhone is Apple's; a mouse drag gets the same curve. The owner asked for smooth
+  time, so do not add snap points, a second scroller or a settle timer: snapping
+  also made long scrolls bounce back and the moon move under a held finger. The
+  accessible control is the invisible `<input type="range">` on the ruler, which
+  moves in whole days.
 - **One layout, sized in `svh`.** The first screen is a normal block, so prose
   follows it and Safari's toolbar cannot resize the moon. The only variant is
   `short`, a phone on its side. The disk fills 80 percent of the shorter side of

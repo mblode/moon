@@ -278,9 +278,9 @@ export function nextRise({ date, lat, lon, elev = 0 }: Inputs): Date | null {
  * The lean to draw every day at, given the moment you are looking.
  *
  * The moon turns as it crosses the sky, and at one clock time it is in a
- * different part of the sky each day. Drawn at its true lean it would flip upside
- * down between two days whenever it passed overhead, or under your feet. So the
- * lean is true for now, and other days borrow it.
+ * different part of the sky each day. Drawn at its true lean it would turn right
+ * over once a day as you scrub. So the lean is true for now, and other moments
+ * borrow it.
  *
  * While the moon is down there is no lean to see, so use the one it rises with.
  */
@@ -291,6 +291,23 @@ export function steadyLean({ date, lat, lon }: Inputs): number {
   }
   const rise = nextRise({ date, lat, lon });
   return rise ? solveMoon({ date: rise, lat, lon }).lean : now.lean;
+}
+
+/** How far the earth turns under the moon in a day: its spin, less the moon's own
+ *  mean motion. The moon laps you every 24 hours 50 minutes, not every 24. */
+const TURN_UNDER_MOON = 360.985_647 - 13.176_396;
+
+/**
+ * Where to stand to keep the moon in the same part of the sky, some days from now.
+ *
+ * Over a day the earth carries you nearer to the moon and away again, and shows
+ * you slightly round each side of it. Scrubbed smoothly, that made the disk pulse
+ * once a day. So, like the lean, your viewpoint is true for now and other moments
+ * borrow it.
+ */
+export function steadyLon(lon: number, days: number): number {
+  const turned = lon - days * TURN_UNDER_MOON;
+  return ((((turned + 180) % 360) + 360) % 360) - 180;
 }
 
 /**

@@ -5,34 +5,41 @@ import { useImperativeHandle, useLayoutEffect, useRef } from "react";
 /**
  * Time runs sideways, in the manner of the iOS Weather moon view.
  *
- * One native scroller covers the moon and the readout, so the browser supplies
- * the momentum, the settling and the stop at each end. The ruler is only a
- * picture of where that scroller is.
+ * One native scroller covers the moon and the readout, so touch and trackpads get
+ * the browser's own momentum and stop at each end. On an iPhone that is Apple's.
+ * The ruler is only a picture of where that scroller is.
  *
- * Steps are one day apart on purpose. The scene frame is zenith-up, so the disk
- * rolls once per day as the earth turns; sub-day steps walk straight through
- * that roll and the moon tumbles (up to 54 degrees per hourly step near
- * transit). Holding the time of day constant leaves only the slow drift.
+ * Time is continuous: nothing snaps, and you can stop at any moment. The moon can
+ * take that because moon-app.tsx holds the viewpoint still; without it the disk
+ * would tumble once a day as the earth turns.
  */
 const DAY_PX = 56;
 const DAY_MS = 86_400_000;
 const RANGE_DAYS = 730;
-const DAYS = Array.from({ length: RANGE_DAYS * 2 + 1 }, (_, i) => i);
 
-/** Scroll position that centres a day, and its inverse. Neither depends on the
+/** What a UIScrollView keeps of its speed each millisecond, at Apple's normal
+    deceleration rate. A mouse drag has no momentum of its own, so it gets this. */
+const DECELERATION = 0.998;
+/** How far a speed of 1px/ms carries before it runs out. */
+const COAST_PX = -1 / Math.log(DECELERATION);
+/** Movement older than this says nothing about how fast you let go. */
+const FLICK_MS = 100;
+
+/** Scroll position that centres a moment, and its inverse. Neither depends on the
     scroller's width, so rotating a phone cannot change the date. */
 const scrollForDay = (day: number) => (day + RANGE_DAYS) * DAY_PX;
-const dayForScroll = (scrollLeft: number) =>
-  Math.min(
-    RANGE_DAYS,
-    Math.max(-RANGE_DAYS, Math.round(scrollLeft / DAY_PX) - RANGE_DAYS)
-  );
+const dayForScroll = (scrollLeft: number) => {
+  const px = scrollLeft - scrollForDay(0);
+  // Browsers round scrollLeft to their own pixels, and now has to be exactly now.
+  const day = Math.abs(px) < 1 ? 0 : px / DAY_PX;
+  return Math.min(RANGE_DAYS, Math.max(-RANGE_DAYS, day));
+};
 
 /** Labels either side of the needle: more than fit, so a flick stays covered. */
 const LABEL_REACH = 20;
 
 export interface ScrubberHandle {
-  /** Move by whole days, straight there. For the keyboard. */
+  /** Straight there. For the keyboard. */
   jumpTo: (day: number) => void;
   /** Travel there, through every phase in between. */
   glideTo: (day: number) => void;
@@ -52,19 +59,15 @@ interface ScrubberProps {
 export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
-  const drag = useRef<{ left: number; on: boolean; x: number; y: number }>(
-    null
-  );
+  const drag = useRef<{
+    left: number;
+    on: boolean;
+    trail: { at: number; x: number }[];
+    x: number;
+    y: number;
+  }>(null);
 
-  // Snapping fights anything that sets scrollLeft a little at a time.
-  const setSnapping = (on: boolean) => {
-    scroller.current?.classList.toggle("snap-none", !on);
-  };
-
-  const stop = () => {
-    cancelAnimationFrame(frame.current);
-    setSnapping(true);
-  };
+  const stop = () => cancelAnimationFrame(frame.current);
 
   const jumpTo = (day: number) => {
     stop();
@@ -90,7 +93,6 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
       return;
     }
     stop();
-    setSnapping(false);
     // Grows with distance, but capped so the far end still feels brisk.
     const duration = Math.min(
       700,
@@ -103,8 +105,26 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
       el.scrollLeft = from + distance * (1 - (1 - t) ** 4);
       if (t < 1) {
         frame.current = requestAnimationFrame(step);
-      } else {
-        setSnapping(true);
+      }
+    };
+    frame.current = requestAnimationFrame(step);
+  };
+
+  /** Carry on at this speed, in px/ms, and slow down the way iOS does. */
+  const coast = (speed: number) => {
+    const el = scroller.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    stop();
+    const from = el.scrollLeft;
+    const distance = speed * COAST_PX;
+    const started = performance.now();
+    const step = (now: number) => {
+      const left = DECELERATION ** Math.max(0, now - started);
+      el.scrollLeft = from + distance * (1 - left);
+      if (Math.abs(distance * left) > 0.5) {
+        frame.current = requestAnimationFrame(step);
       }
     };
     frame.current = requestAnimationFrame(step);
@@ -121,14 +141,15 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
     return () => cancelAnimationFrame(frame.current);
   }, [ruler]);
 
-  // A mouse cannot drag a scroll container. Touch is left to the browser, whose
-  // momentum beats anything we would write.
+  // A mouse cannot drag a scroll container. Touch is left to the browser, which
+  // already has momentum.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     stop();
     if (e.pointerType !== "touch" && e.button === 0) {
       drag.current = {
         left: e.currentTarget.scrollLeft,
         on: false,
+        trail: [],
         x: e.clientX,
         y: e.clientY,
       };
@@ -147,16 +168,20 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
       }
       d.on = true;
       e.currentTarget.setPointerCapture(e.pointerId);
-      setSnapping(false);
     }
+    d.trail = d.trail.filter(({ at }) => e.timeStamp - at < FLICK_MS);
+    d.trail.push({ at: e.timeStamp, x: e.clientX });
     e.currentTarget.scrollLeft = d.left - dx;
   };
 
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.on) {
-      glideTo(dayForScroll(e.currentTarget.scrollLeft));
-    }
+    const d = drag.current;
     drag.current = null;
+    // A mouse that stopped before letting go has nothing recent, and stays put.
+    const first = d?.trail.find(({ at }) => e.timeStamp - at < FLICK_MS);
+    if (d?.on && first && e.timeStamp > first.at) {
+      coast((first.x - e.clientX) / (e.timeStamp - first.at));
+    }
   };
 
   return (
@@ -165,7 +190,7 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
     // to an axis, so a vertical swipe still scrolls the page.
     <div
       aria-hidden="true"
-      className="absolute inset-0 flex cursor-grab touch-manipulation snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain select-none active:cursor-grabbing [&::-webkit-scrollbar]:hidden"
+      className="absolute inset-0 flex cursor-grab touch-manipulation [scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain select-none active:cursor-grabbing [&::-webkit-scrollbar]:hidden"
       data-testid="scrubber"
       onPointerCancel={onPointerEnd}
       onPointerDown={onPointerDown}
@@ -176,24 +201,54 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
         drawRuler(ruler.current, scrollLeft);
         onDayChange(dayForScroll(scrollLeft));
       }}
+      onWheel={stop}
       ref={scroller}
       tabIndex={-1}
     >
-      {/* Every day is a real snap point. Rendering only the nearby ones put a
-          wall at the edge of them, and a long scroll bounced back off it. */}
+      {/* Two years either way, and room for each end to reach the needle. */}
       <div
-        className="box-content flex shrink-0 *:w-14 *:shrink-0 *:snap-center"
-        style={{
-          paddingInline: `calc(50% - ${DAY_PX / 2}px)`,
-          width: DAYS.length * DAY_PX,
-        }}
-      >
-        {DAYS.map((i) => (
-          <i key={i} />
-        ))}
-      </div>
+        className="box-content shrink-0"
+        style={{ paddingInline: "50%", width: RANGE_DAYS * 2 * DAY_PX }}
+      />
     </div>
   );
+}
+
+interface MarksProps {
+  baseMs: number;
+  /** The whole day nearest the needle, so these redraw once a day of travel and
+      not on every frame of a scroll. */
+  centre: number;
+  timeZone?: string;
+}
+
+function Marks({ baseMs, centre, timeZone }: MarksProps) {
+  const weekday = new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    weekday: "short",
+  });
+  const dayNum = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    timeZone,
+  });
+  const marks = [];
+  const last = Math.min(RANGE_DAYS, centre + LABEL_REACH);
+  for (let d = Math.max(-RANGE_DAYS, centre - LABEL_REACH); d <= last; d += 1) {
+    const date = new Date(baseMs + d * DAY_MS);
+    marks.push(
+      <div
+        className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
+        key={d}
+        style={{ left: scrollForDay(d) }}
+      >
+        <span className="bg-foreground/40 h-3 w-px" />
+        <span className="text-muted-foreground mt-1 text-[0.6875rem] whitespace-nowrap">
+          {d === 0 ? "Now" : `${weekday.format(date)} ${dayNum.format(date)}`}
+        </span>
+      </div>
+    );
+  }
+  return marks;
 }
 
 interface RulerProps {
@@ -221,16 +276,10 @@ export function TimeRuler({
   ref,
   timeZone,
 }: RulerProps) {
-  const weekday = new Intl.DateTimeFormat(undefined, {
-    timeZone,
-    weekday: "short",
-  });
-  const dayNum = new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    timeZone,
-  });
   const fullDate = new Intl.DateTimeFormat(undefined, {
     day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
     month: "long",
     timeZone,
     weekday: "long",
@@ -240,25 +289,7 @@ export function TimeRuler({
   const goTo = (next: number) =>
     onDayChange(Math.min(RANGE_DAYS, Math.max(-RANGE_DAYS, next)));
 
-  const labels = [];
-  if (baseMs !== null) {
-    const last = Math.min(RANGE_DAYS, day + LABEL_REACH);
-    for (let d = Math.max(-RANGE_DAYS, day - LABEL_REACH); d <= last; d += 1) {
-      const date = new Date(baseMs + d * DAY_MS);
-      labels.push(
-        <div
-          className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
-          key={d}
-          style={{ left: scrollForDay(d) }}
-        >
-          <span className="bg-foreground/40 h-3 w-px" />
-          <span className="text-muted-foreground mt-1 text-[0.6875rem] whitespace-nowrap">
-            {d === 0 ? "Now" : `${weekday.format(date)} ${dayNum.format(date)}`}
-          </span>
-        </div>
-      );
-    }
-  }
+  const centre = Math.round(day);
 
   return (
     <div
@@ -266,14 +297,17 @@ export function TimeRuler({
       ref={ref}
     >
       <div className="absolute top-0 left-1/2 translate-x-(--labels)">
-        {labels}
+        {baseMs !== null && (
+          <Marks baseMs={baseMs} centre={centre} timeZone={timeZone} />
+        )}
       </div>
       {/* The needle. The ruler moves under it. */}
       <span className="bg-foreground absolute top-0 left-1/2 h-4 w-0.5 -translate-x-1/2 rounded-full" />
 
       {/* A native range, so VoiceOver can swipe it and the ends clamp. An
           explicit step matters: without one Safari moves 5 percent at a time,
-          which here is ten weeks. */}
+          which here is ten weeks. So it works in whole days, and only the
+          words beside it say the time. */}
       <input
         aria-label="Time"
         aria-valuetext={
@@ -293,7 +327,7 @@ export function TimeRuler({
         }}
         step={1}
         type="range"
-        value={day}
+        value={centre}
       />
     </div>
   );
