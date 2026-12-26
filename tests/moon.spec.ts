@@ -27,6 +27,13 @@ const moonIsLit = (page: Page) =>
     .poll(() => canvasBrightness(page), { timeout: 20_000 })
     .toBeGreaterThan(8);
 
+/** Drawing in software stalls the page for longer than a real flick lasts, so
+    tests of the scrolling itself do without the picture. */
+const withoutWebGL = (page: Page) =>
+  page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+
 const time = (page: Page) => page.getByRole("slider");
 
 const place = (page: Page) => page.getByRole("combobox");
@@ -106,9 +113,7 @@ test("draws again after the browser drops the WebGL context", async ({
 });
 
 test("says so when WebGL is missing", async ({ page }) => {
-  await page.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = () => null;
-  });
+  await withoutWebGL(page);
   await open(page);
   await expect(page.getByText("The 3D view needs WebGL")).toBeVisible();
 });
@@ -283,6 +288,29 @@ test("back to now appears once you have moved, and returns", async ({
   await expect(page.getByText(READOUT)).toBeVisible();
 });
 
+test("back to now stops at now, whatever momentum is left", async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile, "Playwright has no wheel on mobile WebKit");
+  await withoutWebGL(page);
+  await open(page);
+  await time(page).fill("140");
+  await page.mouse.move(300, 200);
+  await page
+    .getByRole("button", { name: "Back to now" })
+    .evaluate((back: HTMLElement) => back.click());
+  // The tail of a trackpad flick, still arriving while it travels back.
+  for (let i = 0; i < 5; i += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    await page.mouse.wheel(-120, 0);
+  }
+  await expect(time(page)).toHaveValue("0");
+  await page.waitForTimeout(500);
+  await expect(time(page)).toHaveValue("0");
+  await expect(page.getByText(READOUT)).toBeVisible();
+});
+
 test("stops between days, at any moment", async ({ page }) => {
   await open(page);
   await page
@@ -297,6 +325,7 @@ test("stops between days, at any moment", async ({ page }) => {
 
 test("a mouse can drag the moon, and flick it", async ({ isMobile, page }) => {
   test.skip(isMobile, "phones scroll it natively");
+  await withoutWebGL(page);
   await open(page);
   const position = () =>
     page.getByTestId("scrubber").evaluate((el) => el.scrollLeft);

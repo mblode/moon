@@ -24,6 +24,8 @@ const DECELERATION = 0.998;
 const COAST_PX = -1 / Math.log(DECELERATION);
 /** Movement older than this says nothing about how fast you let go. */
 const FLICK_MS = 100;
+/** A trackpad flick keeps sending wheel events; a gap this long means it is over. */
+const WHEEL_GAP_MS = 150;
 
 /** Scroll position that centres a moment, and its inverse. Neither depends on the
     scroller's width, so rotating a phone cannot change the date. */
@@ -59,6 +61,7 @@ interface ScrubberProps {
 export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
+  const lastWheel = useRef(Number.NEGATIVE_INFINITY);
   const drag = useRef<{
     left: number;
     on: boolean;
@@ -67,12 +70,26 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
     y: number;
   }>(null);
 
-  const stop = () => cancelAnimationFrame(frame.current);
+  // A flick keeps its momentum after the finger has gone, and iOS adds it to
+  // whatever sets scrollLeft, which carried "back to now" past now. A scroller
+  // that cannot scroll has none, and can still be moved from here.
+  const setHeld = (on: boolean) => {
+    if (scroller.current) {
+      scroller.current.style.overflowX = on ? "hidden" : "";
+    }
+  };
+
+  const stop = () => {
+    cancelAnimationFrame(frame.current);
+    setHeld(false);
+  };
 
   const jumpTo = (day: number) => {
     stop();
     if (scroller.current) {
+      setHeld(true);
       scroller.current.scrollLeft = scrollForDay(day);
+      frame.current = requestAnimationFrame(() => setHeld(false));
     }
   };
 
@@ -93,6 +110,7 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
       return;
     }
     stop();
+    setHeld(true);
     // Grows with distance, but capped so the far end still feels brisk.
     const duration = Math.min(
       700,
@@ -100,11 +118,15 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
     );
     const started = performance.now();
     const step = (now: number) => {
-      const t = Math.min(1, (now - started) / duration);
+      // A frame can be stamped earlier than the press that asked for it.
+      const t = Math.min(1, Math.max(0, (now - started) / duration));
       // easeOutQuart: leaves quickly, settles softly.
       el.scrollLeft = from + distance * (1 - (1 - t) ** 4);
-      if (t < 1) {
+      // Stay there until the flick that was under way has died down.
+      if (t < 1 || now - lastWheel.current < WHEEL_GAP_MS) {
         frame.current = requestAnimationFrame(step);
+      } else {
+        setHeld(false);
       }
     };
     frame.current = requestAnimationFrame(step);
@@ -169,7 +191,10 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
       d.on = true;
       e.currentTarget.setPointerCapture(e.pointerId);
     }
-    d.trail = d.trail.filter(({ at }) => e.timeStamp - at < FLICK_MS);
+    // Always keep the last one: a slow machine sends them further apart.
+    d.trail = d.trail.filter(
+      ({ at }, i) => i === d.trail.length - 1 || e.timeStamp - at < FLICK_MS
+    );
     d.trail.push({ at: e.timeStamp, x: e.clientX });
     e.currentTarget.scrollLeft = d.left - dx;
   };
@@ -177,10 +202,16 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     drag.current = null;
-    // A mouse that stopped before letting go has nothing recent, and stays put.
-    const first = d?.trail.find(({ at }) => e.timeStamp - at < FLICK_MS);
-    if (d?.on && first && e.timeStamp > first.at) {
-      coast((first.x - e.clientX) / (e.timeStamp - first.at));
+    const first = d?.trail[0];
+    const last = d?.trail.at(-1);
+    // A mouse that stopped before letting go stays put.
+    if (
+      first &&
+      last &&
+      last.at > first.at &&
+      e.timeStamp - last.at < FLICK_MS
+    ) {
+      coast((first.x - last.x) / (last.at - first.at));
     }
   };
 
@@ -201,7 +232,13 @@ export function TimeScrubber({ onDayChange, ref, ruler }: ScrubberProps) {
         drawRuler(ruler.current, scrollLeft);
         onDayChange(dayForScroll(scrollLeft));
       }}
-      onWheel={stop}
+      onWheel={(e) => {
+        lastWheel.current = performance.now();
+        // Takes over from a coasting drag, but not from "back to now".
+        if (!e.currentTarget.style.overflowX) {
+          stop();
+        }
+      }}
       ref={scroller}
       tabIndex={-1}
     >
