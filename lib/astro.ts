@@ -63,7 +63,6 @@ export interface MoonSolution {
   groundBrightness: number;
 
   altitudeDeg: number;
-  azimuthDeg: number;
 
   /** Bright limb angle on screen, radians clockwise from vertical. */
   limbScreenAngleRad: number;
@@ -253,7 +252,6 @@ export function solveMoon(i: Inputs): MoonSolution {
     distance: (moon.dist * KM_PER_AU) / MOON_RADIUS_KM,
     groundBrightness: groundBrightness(phaseAngle) / sun.dist ** 2,
     altitudeDeg: horizon.altitude,
-    azimuthDeg: horizon.azimuth,
     limbScreenAngleRad: Math.atan2(sunDir[0], sunDir[1]),
     elongationDeg,
     isWaxing: elongationDeg < 180,

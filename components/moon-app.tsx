@@ -64,19 +64,6 @@ function riseTime(rise: Date, date: Date, timeZone?: string): string {
   });
 }
 
-const COMPASS = [
-  "north",
-  "north-east",
-  "east",
-  "south-east",
-  "south",
-  "south-west",
-  "west",
-  "north-west",
-];
-const compassOf = (az: number) =>
-  COMPASS[Math.round((((az % 360) + 360) % 360) / 45) % 8];
-
 /** Never show "100% lit" beside "Waxing Gibbous". */
 function litLabel(fraction: number, phaseName: string): string {
   if (phaseName === "Full Moon") {
@@ -179,11 +166,11 @@ export function MoonApp() {
   // The range runs two years either way, so name the year once it is not this one.
   const otherYear =
     yearIn(date, place.tz) !== yearIn(new Date(nowMs ?? 0), place.tz);
-  // Answers "can I see it, and where do I look" without a bare number to decode.
-  let whereToLook = `${compassOf(sol.azimuthDeg)}, ${Math.max(0, Math.round(sol.altitudeDeg))}° up`;
-  if (sol.altitudeDeg <= HORIZON_DEG) {
+  // Only when the moon is down, to say why it is not in the sky.
+  let whyNot = "";
+  if (ready && sol.altitudeDeg <= HORIZON_DEG) {
     const rise = nextRise({ date, lat: place.lat, lon: place.lon });
-    whereToLook = rise
+    whyNot = rise
       ? `rises ${riseTime(rise, date, place.tz)}`
       : "below the horizon";
   }
@@ -274,9 +261,9 @@ export function MoonApp() {
         />
       )}
 
-      {/* Two equal columns, so the picker holds still while the text beside it
-          changes length. */}
-      <div className="px-gutter text-muted-foreground short:row-start-3 short:col-start-2 pointer-events-none z-1 grid grid-cols-2 items-center gap-x-3 pt-2 text-sm">
+      {/* The line under the picker keeps its height when empty, so nothing moves
+          as the moon rises and sets. */}
+      <div className="px-gutter text-muted-foreground short:row-start-3 short:col-start-2 pointer-events-none z-1 grid justify-items-center gap-1 pt-2 text-center text-sm">
         <Select
           onValueChange={(value: string) => {
             if (value === "__locate") {
@@ -294,7 +281,7 @@ export function MoonApp() {
         >
           <SelectTrigger
             aria-label="View from"
-            className="pointer-events-auto h-11 w-full max-w-40 justify-self-end"
+            className="pointer-events-auto h-11 w-40"
             size="sm"
           >
             <SelectValue placeholder={place.name} />
@@ -314,12 +301,15 @@ export function MoonApp() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <span className="tabular-nums">{ready ? whereToLook : ""}</span>
-        {locationError && (
-          <span className="col-span-2 pt-2 text-center" role="status">
-            Couldn&apos;t get your location. Pick a city instead.
-          </span>
-        )}
+        <p className="m-0 min-h-lh tabular-nums">
+          {locationError ? (
+            <span role="status">
+              Couldn&apos;t get your location. Pick a city instead.
+            </span>
+          ) : (
+            whyNot
+          )}
+        </p>
       </div>
     </section>
   );

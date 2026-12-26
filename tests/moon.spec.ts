@@ -192,6 +192,19 @@ test.describe("from Brisbane", () => {
   });
 });
 
+test("mentions the horizon only while the moon is down", async ({ page }) => {
+  const picker = page.getByRole("combobox");
+  await page.clock.setFixedTime(new Date("2026-12-25T23:00:00Z"));
+  await page.goto("/moon");
+  await expect(page.getByText(/% lit/u)).toBeVisible();
+  await expect(page.getByText(/rises|horizon|° up/u)).toHaveCount(0);
+  const up = await picker.boundingBox();
+  await page.clock.setFixedTime(new Date("2026-12-25T14:00:00Z"));
+  await page.reload();
+  await expect(page.getByText(/^rises /u)).toBeVisible();
+  expect(await picker.boundingBox()).toEqual(up);
+});
+
 test("names a supermoon, and draws it bigger", async ({ page }) => {
   // The closest full moon of 2026, and an ordinary one.
   const width = async (date: string, title: RegExp) => {
@@ -357,6 +370,8 @@ for (const [width, height] of [
       // One line of text, even for the longest phase name.
       expect(phase.height).toBeLessThan(40);
       expect(picker.height).toBeGreaterThanOrEqual(44);
+      const middle = (part: typeof picker) => part.x + part.width / 2;
+      expect(Math.abs(middle(picker) - middle(phase))).toBeLessThan(1);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
       );
