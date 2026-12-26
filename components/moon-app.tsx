@@ -20,13 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  HORIZON_DEG,
-  isSupermoon,
-  nextRise,
-  solveMoon,
-  steadyLean,
-} from "@/lib/astro";
+import { isSupermoon, solveMoon, steadyLean } from "@/lib/astro";
 import { guessPlace, locate, PLACES, type Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
 
@@ -52,17 +46,6 @@ const dateTimeIn = (tz: string | undefined, withYear: boolean) =>
   });
 const yearIn = (date: Date, tz?: string) =>
   date.toLocaleDateString("en", { timeZone: tz, year: "numeric" });
-
-/** The time, with the weekday when it is not the day already on screen. */
-function riseTime(rise: Date, date: Date, timeZone?: string): string {
-  const dayOf = (d: Date) => d.toLocaleDateString("en", { timeZone });
-  return rise.toLocaleString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-    weekday: dayOf(rise) === dayOf(date) ? undefined : "short",
-  });
-}
 
 /** Never show "100% lit" beside "Waxing Gibbous". */
 function litLabel(fraction: number, phaseName: string): string {
@@ -166,14 +149,6 @@ export function MoonApp() {
   // The range runs two years either way, so name the year once it is not this one.
   const otherYear =
     yearIn(date, place.tz) !== yearIn(new Date(nowMs ?? 0), place.tz);
-  // Only when the moon is down, to say why it is not in the sky.
-  let whyNot = "";
-  if (ready && sol.altitudeDeg <= HORIZON_DEG) {
-    const rise = nextRise({ date, lat: place.lat, lon: place.lon });
-    whyNot = rise
-      ? `rises ${riseTime(rise, date, place.tz)}`
-      : "below the horizon";
-  }
 
   return (
     <section className="short:grid-cols-2 short:grid-rows-[1fr_auto_auto_1fr] relative isolate grid h-svh grid-cols-1 grid-rows-[minmax(0,1fr)_auto_auto] pt-[env(safe-area-inset-top)] pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -261,8 +236,6 @@ export function MoonApp() {
         />
       )}
 
-      {/* The line under the picker keeps its height when empty, so nothing moves
-          as the moon rises and sets. */}
       <div className="px-gutter text-muted-foreground short:row-start-3 short:col-start-2 pointer-events-none z-1 grid justify-items-center gap-1 pt-2 text-center text-sm">
         <Select
           onValueChange={(value: string) => {
@@ -301,15 +274,11 @@ export function MoonApp() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <p className="m-0 min-h-lh tabular-nums">
-          {locationError ? (
-            <span role="status">
-              Couldn&apos;t get your location. Pick a city instead.
-            </span>
-          ) : (
-            whyNot
-          )}
-        </p>
+        {locationError && (
+          <p className="m-0" role="status">
+            Couldn&apos;t get your location. Pick a city instead.
+          </p>
+        )}
       </div>
     </section>
   );

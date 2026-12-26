@@ -34,7 +34,7 @@
 - Not modelled: shadows that peaks cast across the ground, eclipses, the reddening
   of a low moon, the extra glow within a few degrees of full, and the moon being
   hidden when it is below the horizon.
-- The compass direction and height are gone, at the owner's request. The next
-  moonrise stays, centred under the city picker, and only while the moon is down.
+- The compass direction, height and next moonrise are gone, at the owner's
+  request. The moon is drawn whether or not it is up, and nothing says which.
 - The ruler has one mark per day. It used to draw small ticks between days, which
   suggested you could stop there, but every step has always been 24 hours.
