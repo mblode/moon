@@ -23,6 +23,14 @@ import type { Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
 
 /**
+ * The map's width at which the panel is just short enough to fit under the moon.
+ * The first is for a moon as tall as its box allows, and the second for one as
+ * wide as the screen allows.
+ */
+const MAP_ROOM =
+  "calc(max(25svh + 3.8rem, 125svh - 100vw - 6.7rem) - env(safe-area-inset-bottom, 0px))";
+
+/**
  * Where you are looking from: a pin on a map of city lights, or a search.
  *
  * The panel sits under the moon and never covers it, because the point is to
@@ -85,8 +93,9 @@ function PinMap({ atlas, onPick, place }: PinMapProps) {
     // Hidden from assistive tech: the search beside it does the same job.
     <div
       aria-hidden="true"
-      className="relative aspect-[5/2] w-full cursor-crosshair touch-none select-none"
+      className="relative mx-auto aspect-[5/2] w-full cursor-crosshair touch-none select-none"
       data-testid="map"
+      style={{ maxWidth: MAP_ROOM }}
       onPointerCancel={() => setDragging(false)}
       onPointerDown={(e) => {
         if (e.button === 0) {
@@ -209,7 +218,7 @@ export function PlacePicker({
         {/* Clear, so the moon stays in full view. A tap on it closes the panel. */}
         <Dialog.Backdrop className="fixed inset-0 z-100" />
         <Dialog.Popup
-          className="bg-popover text-popover-foreground border-border shadow-soft data-closed:animate-out data-closed:fade-out data-closed:slide-out-to-bottom-4 data-open:animate-in data-open:fade-in data-open:slide-in-from-bottom-8 short:left-1/2 short:max-w-none short:right-[max(0.75rem,env(safe-area-inset-right))] fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--keyboard))] z-110 mx-auto flex max-h-[calc(100dvh-1.5rem-var(--keyboard))] max-w-[25rem] flex-col rounded-3xl border p-3 duration-200 outline-none sm:max-w-[22rem]"
+          className="bg-popover text-popover-foreground border-border shadow-soft data-closed:animate-out data-closed:fade-out data-closed:slide-out-to-bottom-4 data-open:animate-in data-open:fade-in data-open:slide-in-from-bottom-8 short:left-1/2 short:max-w-none short:right-[max(0.75rem,env(safe-area-inset-right))] fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--keyboard))] z-110 mx-auto flex max-h-[calc(100dvh-1.5rem-var(--keyboard))] max-w-[25rem] flex-col rounded-3xl border p-3 duration-200 outline-none"
           ref={popup}
           style={{ "--keyboard": `${inset}px` } as React.CSSProperties}
         >

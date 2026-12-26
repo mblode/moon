@@ -48,14 +48,18 @@ async function choose(page: Page, name: string) {
   await tapAway(page);
 }
 
+/** The map panel, once it has stopped sliding in. */
+async function panelAtRest(page: Page) {
+  const panel = page.getByRole("dialog");
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map(({ finished }) => finished))
+  );
+  return panel;
+}
+
 /** Where a place is on the pin map, on screen. */
 async function onMap(page: Page, lat: number, lon: number) {
-  // It slides in, and would be measured short of where it stops.
-  await page
-    .getByRole("dialog")
-    .evaluate((panel) =>
-      Promise.all(panel.getAnimations().map(({ finished }) => finished))
-    );
+  await panelAtRest(page);
   const box = await page.getByTestId("map").boundingBox();
   if (!box) {
     throw new Error("the map is not on screen");
@@ -484,10 +488,12 @@ test.describe("touch", () => {
 
 for (const [width, height] of [
   [320, 568],
+  [375, 553],
   [390, 664],
   [667, 375],
   [844, 390],
   [1280, 800],
+  [1366, 650],
   [1920, 1080],
 ]) {
   test.describe(`at ${width}x${height}`, () => {
@@ -496,6 +502,13 @@ for (const [width, height] of [
     test("everything fits and nothing overlaps", async ({ page }) => {
       await open(page);
       await time(page).press("PageUp");
+      // A canvas is 300 by 150 until the scene sizes it to its box.
+      await expect
+        .poll(async () => {
+          const size = await page.locator("canvas").boundingBox();
+          return size?.height;
+        })
+        .toBeGreaterThan(150);
       const box = async (name: string) => {
         const found = await page.locator(name).first().boundingBox();
         if (!found) {
@@ -530,26 +543,20 @@ for (const [width, height] of [
 
       // The panel leaves the moon in view, so you can watch it turn.
       await place(page).click();
-      const panel = page.getByRole("dialog");
-      await expect(panel).toBeVisible();
-      await expect
-        .poll(async () => {
-          const part = await panel.boundingBox();
-          const inside =
-            part &&
-            part.x >= 0 &&
-            part.y >= 0 &&
-            part.x + part.width <= width &&
-            part.y + part.height <= height;
-          // The disk fills 80 percent of the shorter side of its box.
-          const radius = Math.min(moon.width, moon.height) * 0.4;
-          const clear =
-            part &&
-            (part.y >= moon.y + moon.height / 2 + radius ||
-              part.x >= moon.x + moon.width / 2 + radius);
-          return Boolean(inside && clear);
-        })
-        .toBe(true);
+      const dialog = await panelAtRest(page);
+      const panel = await dialog.boundingBox();
+      if (!panel) {
+        throw new Error("the panel is not on screen");
+      }
+      expect(panel.x).toBeGreaterThanOrEqual(0);
+      expect(panel.y).toBeGreaterThanOrEqual(0);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+      // The disk fills 80 percent of the shorter side of its box.
+      const radius = Math.min(moon.width, moon.height) * 0.4;
+      const under = panel.y - (moon.y + moon.height / 2 + radius);
+      const aside = panel.x - (moon.x + moon.width / 2 + radius);
+      expect(Math.max(under, aside)).toBeGreaterThanOrEqual(0);
     });
   });
 }
