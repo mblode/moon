@@ -37,9 +37,13 @@ app/globals.css             Tailwind v4 theme + the few non-utility rules
 components/moon-app.tsx     "use client": state, layout, readouts
 components/time-scrubber.tsx  the scroll surface, and the ruler that follows it
 components/moon-scene.tsx   "use client": the r3f scene
-components/ui/              Blode UI (shadcn registry) button, select, spinner
+components/ui/              Blode UI (shadcn registry) button, spinner
 lib/astro.ts                all orbital maths -> MoonSolution
-lib/location.ts             where the viewer is, and the city picker
+components/place-picker.tsx  the panel with the pin map and the city search
+lib/location.ts             where the viewer is
+lib/atlas.ts                finds cities, by name or by where the pin fell
+lib/cities.ts               generated: 7,342 cities and the coastline
+scripts/build-cities.mjs    regenerates lib/cities.ts from Natural Earth
 lib/zones.ts                generated: every IANA timezone's coordinates
 scripts/build-zones.mjs     regenerates lib/zones.ts from tzdata
 scripts/verify-astro.mjs    the checks behind `npm run verify`
@@ -132,6 +136,14 @@ would loop.
   coordinates. A name must never appear over another city's sky: that bug showed
   Melbourne's moon to 411 of 418 timezones. Look zones up by id, never by city
   name. The picker stays as the way to correct a wrong guess.
+- **The pin always lands on a city.** So the name, the clock and the sky agree,
+  and no map service is ever told where someone looked. Natural Earth's own
+  timezones are wrong for a few cities (Prague is on Chicago's clock), so
+  `scripts/build-cities.mjs` checks each against its country's zones. Only
+  `openAtlas` may import `lib/cities.ts`, and lazily: it is 280 KB.
+- **The panel must not cover the moon.** Watching it turn as you drag the pin is
+  the point. iOS slides its keyboard over the page without telling CSS, so the
+  panel follows `visualViewport` instead.
 - **One scroller owns time, and nothing snaps.** `TimeScrubber` is a transparent
   native scroller over the moon and readout; the ruler is only drawn from its
   position. Touch and trackpads keep the browser's own momentum, which on an

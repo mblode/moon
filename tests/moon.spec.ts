@@ -36,11 +36,34 @@ const withoutWebGL = (page: Page) =>
 
 const time = (page: Page) => page.getByRole("slider");
 
-const place = (page: Page) => page.getByRole("combobox");
+const place = (page: Page) => page.getByRole("button", { name: "View from" });
+
+/** Clear of the panel, where the moon is. */
+const tapAway = (page: Page) => page.mouse.click(8, 8);
 
 async function choose(page: Page, name: string) {
   await place(page).click();
-  await page.getByRole("option", { name }).click();
+  await page.getByRole("combobox").fill(name);
+  await page.getByRole("option", { name }).first().click();
+  await tapAway(page);
+}
+
+/** Where a place is on the pin map, on screen. */
+async function onMap(page: Page, lat: number, lon: number) {
+  // It slides in, and would be measured short of where it stops.
+  await page
+    .getByRole("dialog")
+    .evaluate((panel) =>
+      Promise.all(panel.getAnimations().map(({ finished }) => finished))
+    );
+  const box = await page.getByTestId("map").boundingBox();
+  if (!box) {
+    throw new Error("the map is not on screen");
+  }
+  return {
+    x: box.x + ((lon + 180) / 360) * box.width,
+    y: box.y + ((84 - lat) / 144) * box.height,
+  };
 }
 
 test("renders tonight's moon without errors", async ({ page }) => {
@@ -67,6 +90,79 @@ test.describe("in Los Angeles", () => {
   });
 });
 
+test("dropping a pin moves you there", async ({ page }) => {
+  await open(page);
+  await moonIsLit(page);
+  const before = await moonPicture(page);
+  await place(page).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.locator("svg path").first()).toBeAttached();
+
+  const paris = await onMap(page, 48.87, 2.33);
+  await page.mouse.click(paris.x, paris.y);
+  await expect(panel).toContainText("Paris France");
+
+  // Dragging it changes the moon on the way, not only at the end.
+  const capeTown = await onMap(page, -33.92, 18.43);
+  await page.mouse.move(paris.x, paris.y);
+  await page.mouse.down();
+  await page.mouse.move(capeTown.x, capeTown.y, { steps: 4 });
+  await expect(panel).toContainText("Cape Town South Africa");
+  await expect
+    .poll(async () => likeness(page, before, await moonPicture(page)))
+    .toBeLessThan(0.5);
+  await page.mouse.up();
+
+  await tapAway(page);
+  await expect(panel).toBeHidden();
+  await expect(place(page)).toHaveText("Cape Town");
+});
+
+test("fetches the cities only once the map opens", async ({ page }) => {
+  let cities = 0;
+  page.on("response", async (response) => {
+    if (response.url().endsWith(".js")) {
+      // A small place with no timezone of its own, so in no other file.
+      const code = await response.text();
+      cities += code.includes("Akureyri") ? 1 : 0;
+    }
+  });
+  await open(page);
+  await moonIsLit(page);
+  await page.waitForLoadState("networkidle");
+  expect(cities).toBe(0);
+  await place(page).click();
+  await expect.poll(() => cities).toBe(1);
+});
+
+test("finds a city by keyboard alone", async ({ page }) => {
+  await open(page);
+  await place(page).focus();
+  await page.keyboard.press("Enter");
+  const search = page.getByRole("combobox", { name: "Search for a city" });
+  await expect(search).toBeFocused();
+  // Without its accent, and past the first match.
+  await search.pressSequentially("reykjavik");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await search.fill("melbourne");
+  await expect(page.getByRole("option").nth(1)).toContainText("United States");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText(
+    "Melbourne United States"
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(place(page)).toBeFocused();
+});
+
+test("says so when no city matches", async ({ page }) => {
+  await open(page);
+  await place(page).click();
+  await page.getByRole("combobox").fill("zzzz");
+  await expect(page.getByText("No city by that name")).toBeVisible();
+});
+
 test.describe("with location allowed", () => {
   test.use({
     geolocation: { latitude: 51.5, longitude: -0.12 },
@@ -75,7 +171,9 @@ test.describe("with location allowed", () => {
 
   test("uses your location", async ({ page }) => {
     await open(page);
-    await choose(page, "Use my location");
+    await place(page).click();
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await tapAway(page);
     await expect(place(page)).toHaveText("Your location");
     await expect(page.getByText("Couldn't get your location")).toBeHidden();
   });
@@ -408,7 +506,7 @@ for (const [width, height] of [
       const [moon, ruler, picker, phase] = await Promise.all([
         box("canvas"),
         box(".ruler"),
-        box("[role=combobox]"),
+        box("button[aria-label^=View]"),
         box("section p"),
       ]);
       for (const part of [moon, ruler, picker, phase]) {
@@ -429,6 +527,29 @@ for (const [width, height] of [
         () => document.documentElement.scrollWidth - window.innerWidth
       );
       expect(overflow).toBe(0);
+
+      // The panel leaves the moon in view, so you can watch it turn.
+      await place(page).click();
+      const panel = page.getByRole("dialog");
+      await expect(panel).toBeVisible();
+      await expect
+        .poll(async () => {
+          const part = await panel.boundingBox();
+          const inside =
+            part &&
+            part.x >= 0 &&
+            part.y >= 0 &&
+            part.x + part.width <= width &&
+            part.y + part.height <= height;
+          // The disk fills 80 percent of the shorter side of its box.
+          const radius = Math.min(moon.width, moon.height) * 0.4;
+          const clear =
+            part &&
+            (part.y >= moon.y + moon.height / 2 + radius ||
+              part.x >= moon.x + moon.width / 2 + radius);
+          return Boolean(inside && clear);
+        })
+        .toBe(true);
     });
   });
 }

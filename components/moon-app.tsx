@@ -4,22 +4,13 @@ import { ArrowLeftIcon, ArrowRightIcon } from "blode-icons-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { PlacePicker } from "@/components/place-picker";
 import {
   type ScrubberHandle,
   TimeRuler,
   TimeScrubber,
 } from "@/components/time-scrubber";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { isSupermoon, solveMoon, steadyLean, steadyLon } from "@/lib/astro";
 import { guessPlace, locate, PLACES, type Place } from "@/lib/location";
 import { cn } from "@/lib/utils";
@@ -247,48 +238,21 @@ export function MoonApp() {
       )}
 
       <div className="px-gutter text-muted-foreground short:row-start-3 short:col-start-2 pointer-events-none z-1 grid justify-items-center gap-1 pt-2 text-center text-sm">
-        <Select
-          onValueChange={(value: string) => {
-            if (value === "__locate") {
-              requestLocation(true);
-              return;
-            }
-            const found = PLACES.find((p: Place) => p.name === value);
-            if (found) {
-              choiceRef.current += 1;
-              setLocationError(false);
-              setPlace(found);
-            }
+        <PlacePicker
+          error={
+            locationError
+              ? "Couldn't get your location. Pick a city instead."
+              : ""
+          }
+          now={ready ? date : null}
+          onLocate={() => requestLocation(true)}
+          onPick={(picked) => {
+            choiceRef.current += 1;
+            setLocationError(false);
+            setPlace(picked);
           }}
-          value={PLACES.some((p) => p.name === place.name) ? place.name : ""}
-        >
-          <SelectTrigger
-            aria-label="View from"
-            className="pointer-events-auto h-11 w-40"
-            size="sm"
-          >
-            <SelectValue placeholder={place.name} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="__locate">Use my location</SelectItem>
-            </SelectGroup>
-            <SelectSeparator />
-            <SelectGroup>
-              <SelectLabel>Cities</SelectLabel>
-              {PLACES.map((p) => (
-                <SelectItem key={p.name} value={p.name}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        {locationError && (
-          <p className="m-0" role="status">
-            Couldn&apos;t get your location. Pick a city instead.
-          </p>
-        )}
+          place={place}
+        />
       </div>
     </section>
   );
