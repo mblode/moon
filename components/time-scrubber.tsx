@@ -40,7 +40,6 @@ export interface ScrubberHandle {
 
 function drawRuler(ruler: HTMLElement | null, scrollLeft: number) {
   ruler?.style.setProperty("--labels", `${-scrollLeft}px`);
-  ruler?.style.setProperty("--ticks", `${-(scrollLeft % DAY_PX)}px`);
 }
 
 interface ScrubberProps {
@@ -266,7 +265,6 @@ export function TimeRuler({
       className="ruler has-focus-visible:ring-ring relative h-9 w-full max-w-[640px] overflow-hidden rounded-lg has-focus-visible:ring-2"
       ref={ref}
     >
-      <div className="ruler__ticks" />
       <div className="absolute top-0 left-1/2 translate-x-(--labels)">
         {labels}
       </div>

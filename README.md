@@ -25,7 +25,7 @@ A physically lit moon, mapped with NASA Lunar Reconnaissance Orbiter surface dat
 ## What you can do
 
 - **Read the phase:** phase name and lit fraction for the moment you are looking at.
-- **Find it in the sky:** a compass bearing and altitude, or when it next rises.
+- **Moonrise:** when the moon is down, the time it next comes up.
 - **Travel in time:** swipe the moon to move a whole day per step, and watch the terminator sweep across real craters.
 - **Set where you are viewing from:** a city list, or "Use my location" for your exact latitude.
 

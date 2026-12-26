@@ -142,7 +142,7 @@ would loop.
   follows it and Safari's toolbar cannot resize the moon. The only variant is
   `short`, a phone on its side. The disk fills 80 percent of the shorter side of
   its own box, so moving the box is how you move the moon.
-- **Keep the screen this small.** Phase, date, ruler, city, where to look. The
+- **Keep the screen this small.** Phase, date, ruler, city, next moonrise. The
   owner asked for as simple as possible, no simpler.
 - **The `<h1>` lives in `app/page.tsx`.** It is off-screen because the
   visualisation is the title treatment.
